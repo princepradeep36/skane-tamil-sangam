@@ -58,6 +58,7 @@ th { color: #666; font-size: .8rem; }
 
   <div class="box">
     <p class="hint"><b>Feedback form for guests</b>: share this link (Event Messages has a ready WhatsApp message with it). It is also on the homepage.</p>
+    <p class="hint" id="fbState"></p>
     <div class="share"><input id="shareUrl" readonly><button class="btn" onclick="navigator.clipboard?.writeText(document.getElementById('shareUrl').value)">Copy link</button><a class="btn" href="/feedback.html" target="_blank">Open form</a></div>
   </div>
 
@@ -94,7 +95,15 @@ const starText = n => n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '–';
 const yesNo = v => v === true ? 'Yes' : v === false ? 'No' : '';
 let data = null;
 const evShort = () => (window.adminEvent && window.adminEvent.shortName) || 'the event';
-document.addEventListener('admin-event', () => { if (data) render(); });
+function showFormState() {
+  const ev = window.adminEvent;
+  if (!ev || typeof ev.feedbackOpen !== 'boolean') return;
+  $('fbState').innerHTML = `The form for <b>${esc(ev.shortName)}</b> is <b style="color:${ev.feedbackOpen ? '#166534' : '#be123c'}">${ev.feedbackOpen ? 'open' : 'closed'}</b>.`
+    + (ev.isCurrent === false ? ' (This is not the current event, so its form is not on the website.)' : '')
+    + ' Open or close it, and choose its questions, in <a href="admin-events.html?admin=true&edit=' + ev.id + '">Events → Feedback form</a>.';
+}
+document.addEventListener('admin-event', () => { showFormState(); if (data) render(); });
+if (window.adminEvent) showFormState();
 $('shareUrl').value = `${location.origin}/feedback.html`;
 
 // Question 6 "How was the website/app experience?": one rating per part.

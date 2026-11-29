@@ -162,7 +162,7 @@
         <div class="tiles" id="tiles">
             <a class="tile" href="events.html"><span class="e">📅</span>Events</a>
             <a class="tile" href="gallery.html"><span class="e">📸</span>Gallery</a>
-            <a class="tile" href="feedback.html"><span class="e">📝</span>Feedback</a>
+            <a class="tile" href="feedback.html" id="feedback-tile" hidden><span class="e">📝</span>Feedback</a>
             <a class="tile" href="about.html"><span class="e">🤝</span>About us</a>
             <a class="tile" href="contact.html"><span class="e">✉️</span>Contact</a>
             <a class="tile" href="index.html"><span class="e">🌐</span>Website</a>
@@ -257,11 +257,14 @@
     function isOver(ev) { return ev && ev.date && new Date(ev.date + 'T23:59:59') < new Date(); }
 
     // The day after the event date the event shows only a thank-you and the feedback link.
+    // Once its feedback form is closed (Admin → Events), the past event leaves the app home altogether.
     function renderEventOver(ev) {
         const card = $('event-card');
+        $('food-card').hidden = true;
+        if (ev.feedbackOpen === false) { card.hidden = true; return; }
         card.innerHTML = `${eventHead(ev)}
             <div class="status info"><span class="ico">🙏</span><div><b>Thank you for celebrating with us!</b><span class="muted">The next event will show up here as soon as it's announced.</span></div></div>
-            <div class="btns one"><a class="btn gold" href="feedback.html">📝 Share your feedback</a></div></div>`;
+            ${ev.feedbackOpen !== false ? '<div class="btns one"><a class="btn gold" href="feedback.html">📝 Share your feedback</a></div>' : ''}</div>`;
         card.hidden = false;
         $('food-card').hidden = true;
     }
@@ -406,6 +409,7 @@
         }
         const ev = await evP;
         currentEvent = ev;
+        $('feedback-tile').hidden = !ev || ev.feedbackOpen === false; // Admin → Events → "Feedback form open"
         $('loading').hidden = true;
         if (data) {
             const name = data.member.firstName || '';

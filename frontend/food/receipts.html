@@ -173,6 +173,11 @@
       }
     };
 
+    // "Rate this stall" shows only while the feedback form is open and asks for vendor feedback.
+    const feedbackOn = fetch(`${API}/event/current`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+      .then(ev => !!ev && ev.feedbackOpen !== false && !(ev.feedbackQuestions && ev.feedbackQuestions.vendors && ev.feedbackQuestions.vendors.show === false))
+      .catch(() => false);
+
     async function loadOrders() {
       const phone = Validation.normalizePhone(document.getElementById("phone").value);
       if (!phone) return alert("Please enter your phone number with country code, e.g. +46 70 123 45 67 (the number you registered with).");
@@ -188,6 +193,7 @@
           return;
         }
 
+        const rateOn = await feedbackOn;
         const paidOrders = data.filter(o => o.payment_status === 'PAID');
 
         if (paidOrders.length === 0) {
@@ -230,7 +236,7 @@
             <span>Total Paid</span>
             <span>${order.total}kr</span>
           </div>
-          <a href="/feedback.html?vendor=${order.vendor_id}" style="display:block; text-align:center; margin-top:10px; padding:9px; border-radius:8px; background:#fff8e1; color:#8a5a00; font-weight:700; text-decoration:none;">⭐ Rate this stall</a>
+          ${rateOn ? `<a href="/feedback.html?vendor=${order.vendor_id}" style="display:block; text-align:center; margin-top:10px; padding:9px; border-radius:8px; background:#fff8e1; color:#8a5a00; font-weight:700; text-decoration:none;">⭐ Rate this stall</a>` : ''}
         `;
           ordersDiv.appendChild(card);
           fetchItems(order.id);

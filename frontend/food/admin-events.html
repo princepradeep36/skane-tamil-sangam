@@ -72,6 +72,12 @@
   .note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: .88rem; }
   .copy-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; color: var(--muted); font-size: .9rem; }
   .copy-row select { font: inherit; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: #fff; }
+  .fbq { display: grid; gap: 8px; }
+  .fbq .row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid #f1f5f9; border-radius: 12px; background: #fafbff; }
+  .fbq .row.part { margin-left: 28px; }
+  .fbq .row input[type=text] { flex: 1; }
+  .fbq .row.off input[type=text] { opacity: .5; }
+  .fbq .req { font-size: .75rem; color: var(--muted); white-space: nowrap; }
   [hidden] { display: none !important; }
   @media (max-width: 640px) {
     body { padding: 14px; }
@@ -195,6 +201,28 @@
       </div>
     </fieldset>
 
+    <fieldset>
+      <legend>Feedback form</legend>
+      <div class="switches">
+        <div class="sw"><div><b>Feedback form open</b><span>When off, the feedback page says it is closed, the homepage, app and receipt links are hidden and no answers are taken. Answers already given stay in Event Feedback.</span></div><label class="switch"><input type="checkbox" id="feedbackOpen"><span class="slider"></span></label></div>
+      </div>
+      <div class="f wide" style="margin-top:14px">
+        <label class="t">Text at the top of the form (optional)</label>
+        <div class="rich"><div id="feedbackIntroHtml"></div></div>
+        <span class="hint">Leave empty for the standard text: “Thank you for celebrating … with us! Your feedback helps us make our next event even better…”</span>
+      </div>
+      <div class="f wide" style="margin-top:14px">
+        <label class="t">Extra thank-you text after sending (optional)</label>
+        <div class="rich"><div id="feedbackThanksHtml"></div></div>
+      </div>
+      <div class="f wide" style="margin-top:14px">
+        <label class="t">Questions</label>
+        <span class="hint">Switch off the questions this event doesn't need and change the wording if you like. <b>{event}</b> becomes the short name (e.g. “Pongal 2027”). An empty box goes back to the standard wording. The sweet box question only shows when the event has sweet boxes.</span>
+        <div class="fbq" id="fbq"></div>
+      </div>
+      <p class="hint" style="margin:8px 0 0">The feedback page always shows the current event's form.</p>
+    </fieldset>
+
     <div class="bar">
       <button class="btn primary" type="submit" id="saveBtn">Save event</button>
       <a class="btn" id="previewBtn" target="_blank" rel="noopener" hidden>Preview registration page ↗</a>
@@ -217,7 +245,7 @@ const $ = id => document.getElementById(id);
 
 const toolbar = [[{ header: [2, 3, false] }], ['bold', 'italic', 'underline'], [{ color: [] }], [{ list: 'ordered' }, { list: 'bullet' }], [{ align: [] }], ['link'], ['clean']];
 const editors = {};
-['introHtml', 'consentHtml', 'thanksHtml'].forEach(id => {
+['introHtml', 'consentHtml', 'thanksHtml', 'feedbackIntroHtml', 'feedbackThanksHtml'].forEach(id => {
   editors[id] = typeof Quill === 'function'
     ? new Quill('#' + id, { theme: 'snow', modules: { toolbar } })
     : null;
@@ -247,7 +275,7 @@ function renderList() {
       <div class="info">
         <b>${esc(ev.name)}${ev.isCurrent ? '<span class="pill cur">Current</span>' : ''}</b>
         <span>${esc(dateLabel(ev))}${ev.venue ? ' · ' + esc(ev.venue) : ''} · ${ev.registrations} registration${ev.registrations === 1 ? '' : 's'} · ${ev.orders} food order${ev.orders === 1 ? '' : 's'}</span>
-        ${ev.isCurrent ? `<div style="margin-top:6px"><span class="pill ${ev.registrationOpen ? 'open' : 'closed'}" style="margin:0">Registration ${ev.registrationOpen ? 'open' : 'closed'}</span><span class="pill ${ev.foodOpen ? 'open' : 'closed'}">Food ordering ${ev.foodOpen ? 'open' : 'closed'}</span></div>` : ''}
+        ${ev.isCurrent ? `<div style="margin-top:6px"><span class="pill ${ev.registrationOpen ? 'open' : 'closed'}" style="margin:0">Registration ${ev.registrationOpen ? 'open' : 'closed'}</span><span class="pill ${ev.foodOpen ? 'open' : 'closed'}">Food ordering ${ev.foodOpen ? 'open' : 'closed'}</span><span class="pill ${ev.feedbackOpen ? 'open' : 'closed'}">Feedback ${ev.feedbackOpen ? 'open' : 'closed'}</span></div>` : ''}
       </div>
       <div class="acts">
         <button class="btn" type="button" onclick="edit(${ev.id})">Edit</button>
@@ -266,7 +294,42 @@ async function load() {
 }
 
 const FIELDS = ['name', 'shortName', 'emoji', 'date', 'timeText', 'venue', 'summary', 'adultPrice', 'childPrice', 'partnerName', 'contactsText'];
-const SWITCHES = ['askVolunteer', 'askCultural', 'registrationOpen', 'foodOpen', 'sweetsEnabled'];
+const SWITCHES = ['askVolunteer', 'askCultural', 'registrationOpen', 'foodOpen', 'sweetsEnabled', 'feedbackOpen'];
+
+// Feedback form questions (the same list and standard wording as the server, backend/food/events.js).
+const FBQ = [
+  { key: 'success', label: 'Rate the success of {event}', required: true },
+  { key: 'enjoyed', label: 'What did you enjoy the most, what worked well?' },
+  { key: 'notWorked', label: 'What did not work or could have been better?' },
+  { key: 'problems', label: 'Were there any unforeseen problems?' },
+  { key: 'differently', label: 'What would you do differently if we do this event again?' },
+  { key: 'app', label: 'How was the website/app experience?' },
+  { key: 'appReg', label: 'Registration', part: true },
+  { key: 'appPay', label: 'Registration payment', part: true },
+  { key: 'appFood', label: 'Food ordering (Click2Eat)', part: true },
+  { key: 'appGame', label: 'Clue Game', part: true },
+  { key: 'sweets', label: 'Rate the sweet boxes' },
+  { key: 'vendors', label: 'Vendor feedback' },
+  { key: 'other', label: 'Any other comments?' }
+];
+function fillQuestions(saved) {
+  const s = saved || {};
+  $('fbq').innerHTML = FBQ.map(q => {
+    const v = s[q.key] || {};
+    const on = q.required || v.show !== false;
+    return `<div class="row${q.part ? ' part' : ''}${on ? '' : ' off'}" data-key="${q.key}">
+      ${q.required ? '<span class="req">Always asked</span>' : `<label class="switch" title="Ask this question"><input type="checkbox" ${on ? 'checked' : ''}><span class="slider"></span></label>`}
+      <input type="text" maxlength="300" value="${esc(v.label || q.label)}" placeholder="${esc(q.label)}" aria-label="${q.part ? 'Part to rate' : 'Question'}">
+    </div>`;
+  }).join('');
+  $('fbq').querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => cb.closest('.row').classList.toggle('off', !cb.checked)));
+}
+function questionsData() {
+  return Object.fromEntries([...$('fbq').querySelectorAll('.row')].map(row => {
+    const cb = row.querySelector('input[type=checkbox]');
+    return [row.dataset.key, { show: cb ? cb.checked : true, label: row.querySelector('input[type=text]').value.trim() }];
+  }));
+}
 
 function toLocalInput(iso) {
   if (!iso) return '';
@@ -282,6 +345,9 @@ function fillForm(ev, { keepDates } = {}) {
   setHtml('introHtml', ev.introHtml);
   setHtml('consentHtml', ev.consentHtml);
   setHtml('thanksHtml', ev.thanksHtml);
+  setHtml('feedbackIntroHtml', ev.feedbackIntroHtml);
+  setHtml('feedbackThanksHtml', ev.feedbackThanksHtml);
+  fillQuestions(ev.feedbackQuestions);
   updateWhen();
 }
 
@@ -308,7 +374,7 @@ function openEditor(ev) {
   $('msg').className = 'msg';
   if (ev) fillForm(ev);
   else {
-    fillForm({ emoji: '🎉', adultPrice: 0, childPrice: 0, askVolunteer: true, askCultural: true, sweetsEnabled: false, registrationOpen: true, foodOpen: true });
+    fillForm({ emoji: '🎉', adultPrice: 0, childPrice: 0, askVolunteer: true, askCultural: true, sweetsEnabled: false, registrationOpen: true, foodOpen: true, feedbackOpen: false });
     $('copyFrom').value = '';
   }
   imageBox('banner');
@@ -333,7 +399,7 @@ $('cancelBtn').onclick = () => { $('editor').hidden = true; editing = null; };
 $('copyFrom').onchange = () => {
   const src = events.find(e => e.id === Number($('copyFrom').value));
   if (!src) return;
-  fillForm({ ...src, name: '', shortName: '', date: '', sweetsStartAt: null, summary: src.summary }, { keepDates: false });
+  fillForm({ ...src, name: '', shortName: '', date: '', sweetsStartAt: null, summary: src.summary, feedbackOpen: false }, { keepDates: false });
 };
 
 function updateWhen() {
@@ -356,6 +422,9 @@ function formData() {
   d.introHtml = getHtml('introHtml');
   d.consentHtml = getHtml('consentHtml');
   d.thanksHtml = getHtml('thanksHtml');
+  d.feedbackIntroHtml = getHtml('feedbackIntroHtml');
+  d.feedbackThanksHtml = getHtml('feedbackThanksHtml');
+  d.feedbackQuestions = questionsData();
   return d;
 }
 

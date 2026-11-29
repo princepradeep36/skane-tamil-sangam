@@ -52,7 +52,15 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
   });
 
   app.post("/feedback", async (req, res) => {
-    const b = req.body || {};
+    if (!events.feedbackOpen()) return res.status(403).json({ error: `Feedback for ${events.current()?.short_name || "this event"} is closed. Thank you!` });
+    // Answers to questions this event doesn't ask are dropped.
+    const qs = events.currentFeedbackQuestions();
+    const b = { ...(req.body || {}) };
+    const drop = { enjoyed: ["enjoyed"], notWorked: ["notWorked"], problems: ["hadProblems", "problemsPrepare"], differently: ["differently"],
+      app: ["appRegRating", "appPayRating", "appFoodRating", "appGameRating", "appComment"],
+      appReg: ["appRegRating"], appPay: ["appPayRating"], appFood: ["appFoodRating"], appGame: ["appGameRating"],
+      sweets: ["sweetsRating", "sweetsComment"], vendors: ["vendors"], other: ["otherComments"] };
+    for (const [key, fields] of Object.entries(drop)) if (!qs[key].show) fields.forEach(f => { delete b[f]; });
     const success = stars(b.successRating);
     if (!success) return res.status(400).json({ error: `Please rate the success of ${events.current()?.short_name || "the event"} (1 to 5 stars).` });
     const phone = text(b.phone, 30) ? normalizePhone(b.phone) : null;

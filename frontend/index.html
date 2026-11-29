@@ -103,7 +103,7 @@
                 <button type="button" class="btn btn-primary" data-install-app hidden
                     style="padding: 1.1rem 2.5rem; font-size: 1.05rem; background: var(--secondary); color: #1a1a1a; border: 2px solid var(--secondary); font-weight: 700;">📱 Install App</button>
                 <a href="feedback.html" class="btn btn-outline" id="feedback-btn"
-                    style="border-color: white; color: white; padding: 1.1rem 2.5rem; font-size: 1.05rem;">📝 Event Feedback</a>
+                    style="display: none; border-color: white; color: white; padding: 1.1rem 2.5rem; font-size: 1.05rem;">📝 Event Feedback</a>
                 <a href="events.html" class="btn btn-outline"
                     style="border-color: white; color: white; padding: 1.1rem 2.5rem; font-size: 1.05rem;">Explore
                     Events →</a>
@@ -286,7 +286,10 @@
                 const dayText = day ? `${day.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : '';
                 document.getElementById('notice-event').textContent = [`${ev.emoji} ${ev.shortName}`, [dayText, ev.venue && `at ${ev.venue}`].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
                 document.getElementById('notice-status').textContent = ev.registrationOpen ? 'registration is open' : 'see you there';
-                document.getElementById('feedback-btn').textContent = `📝 ${ev.shortName} Feedback`;
+                // The feedback button shows only while Admin → Events has "Feedback form open" on.
+                const fb = document.getElementById('feedback-btn');
+                fb.textContent = `📝 ${ev.shortName} Feedback`;
+                if (ev.feedbackOpen !== false) fb.style.display = '';
                 if (ev.date && new Date(ev.date + 'T23:59:59') < new Date()) notice.style.display = 'none';
             })
             .catch(() => { });

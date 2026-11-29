@@ -13,9 +13,36 @@ const TEXT_FIELDS = {
   name: 150, short_name: 60, emoji: 20, time_text: 100, venue: 150, summary: 500,
   contacts_text: 1000, partner_name: 150
 };
-const HTML_FIELDS = ["intro_html", "consent_html", "thanks_html"];
+const HTML_FIELDS = ["intro_html", "consent_html", "thanks_html", "feedback_intro_html", "feedback_thanks_html"];
+
+// The feedback form's questions. Admins choose per event which ones are asked and can reword them
+// ("{event}" becomes the event's short name). The answers keep their fixed columns in event_feedback.
+const FEEDBACK_QUESTIONS = [
+  { key: "success", label: "Rate the success of {event}", required: true },
+  { key: "enjoyed", label: "What did you enjoy the most, what worked well?" },
+  { key: "notWorked", label: "What did not work or could have been better?" },
+  { key: "problems", label: "Were there any unforeseen problems?" },
+  { key: "differently", label: "What would you do differently if we do this event again?" },
+  { key: "app", label: "How was the website/app experience?" },
+  { key: "appReg", label: "Registration", part: true },
+  { key: "appPay", label: "Registration payment", part: true },
+  { key: "appFood", label: "Food ordering (Click2Eat)", part: true },
+  { key: "appGame", label: "Clue Game", part: true },
+  { key: "sweets", label: "Rate the sweet boxes" },
+  { key: "vendors", label: "Vendor feedback" },
+  { key: "other", label: "Any other comments?" }
+];
+// Saved settings merged over the defaults: { key: { show, label } } for every question.
+function feedbackQuestions(saved) {
+  const s = saved && typeof saved === "object" ? saved : {};
+  return Object.fromEntries(FEEDBACK_QUESTIONS.map(q => {
+    const v = s[q.key] || {};
+    const label = String(v.label ?? "").trim().slice(0, 300) || q.label;
+    return [q.key, { show: q.required ? true : v.show !== false, label }];
+  }));
+}
 const MENU_MODES = ["BOTH", "FOOD", "SNACKS"];
-const BOOL_FIELDS = ["ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled"];
+const BOOL_FIELDS = ["ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "feedback_open"];
 const IMAGE_KINDS = ["banner", "partner"];
 
 // Rich text from the editor: only simple formatting, links and images survive.
@@ -76,6 +103,14 @@ function createEvents(pool) {
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS events_one_current ON events ((TRUE)) WHERE is_current`);
     // What Click2Eat sells at this event: BOTH (food and snacks), FOOD only or SNACKS only.
     await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS menu_mode VARCHAR(10) NOT NULL DEFAULT 'BOTH'`);
+    // Feedback form per event: open or closed, its texts and which questions it asks.
+    // Events that existed before this switch keep their form open (as it always was); new events start closed.
+    const hadFeedbackOpen = (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'events' AND column_name = 'feedback_open'`)).rows.length;
+    await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_open BOOLEAN NOT NULL DEFAULT FALSE`);
+    if (!hadFeedbackOpen) await pool.query(`UPDATE events SET feedback_open = TRUE`);
+    await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_intro_html TEXT NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_thanks_html TEXT NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_questions JSONB NULL`);
     await pool.query(`CREATE TABLE IF NOT EXISTS event_images (
       event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
       kind VARCHAR(20) NOT NULL,
@@ -173,7 +208,9 @@ function createEvents(pool) {
       askVolunteer: ev.ask_volunteer, askCultural: ev.ask_cultural,
       isOver: isOver(ev),
       registrationOpen: ev.registration_open, foodOpen: ev.food_open, menuMode: ev.menu_mode || "BOTH",
-      sweetsEnabled: ev.sweets_enabled, sweetsStartAt: ev.sweets_start_at
+      sweetsEnabled: ev.sweets_enabled, sweetsStartAt: ev.sweets_start_at,
+      feedbackOpen: !!ev.feedback_open, feedbackIntroHtml: ev.feedback_intro_html || "", feedbackThanksHtml: ev.feedback_thanks_html || "",
+      feedbackQuestions: feedbackQuestions(ev.feedback_questions)
     };
   }
   function adminView(ev) {
@@ -199,7 +236,10 @@ function createEvents(pool) {
     v.intro_html = cleanHtml(b.introHtml);
     v.consent_html = cleanHtml(b.consentHtml);
     v.thanks_html = cleanHtml(b.thanksHtml);
-    for (const [from, to] of [["askVolunteer", "ask_volunteer"], ["askCultural", "ask_cultural"], ["registrationOpen", "registration_open"], ["foodOpen", "food_open"], ["sweetsEnabled", "sweets_enabled"]]) v[to] = !!b[from];
+    v.feedback_intro_html = cleanHtml(b.feedbackIntroHtml);
+    v.feedback_thanks_html = cleanHtml(b.feedbackThanksHtml);
+    v.feedback_questions = JSON.stringify(feedbackQuestions(b.feedbackQuestions));
+    for (const [from, to] of [["askVolunteer", "ask_volunteer"], ["askCultural", "ask_cultural"], ["registrationOpen", "registration_open"], ["foodOpen", "food_open"], ["sweetsEnabled", "sweets_enabled"], ["feedbackOpen", "feedback_open"]]) v[to] = !!b[from];
     v.menu_mode = MENU_MODES.includes(b.menuMode) ? b.menuMode : "BOTH";
     if (b.sweetsStartAt) {
       const t = new Date(b.sweetsStartAt);
@@ -247,7 +287,8 @@ function createEvents(pool) {
     });
 
     const COLS = ["name", "short_name", "emoji", "event_date", "time_text", "venue", "summary", "adult_price", "child_price", "intro_html", "consent_html", "thanks_html",
-      "contacts_text", "partner_name", "ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "sweets_start_at", "menu_mode"];
+      "contacts_text", "partner_name", "ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "sweets_start_at", "menu_mode",
+      "feedback_open", "feedback_intro_html", "feedback_thanks_html", "feedback_questions"];
 
     // Duplicate: a full copy of an event (texts, prices, switches, banner and partner logo) to edit
     // into the next one. The copy has no date, is not current and has registration and food closed.
@@ -258,7 +299,8 @@ function createEvents(pool) {
       try {
         await client.query("BEGIN");
         const values = { ...src, name: `Copy of ${src.name}`.slice(0, 150), short_name: `Copy of ${src.short_name}`.slice(0, 60),
-          event_date: null, sweets_start_at: null, registration_open: false, food_open: false };
+          event_date: null, sweets_start_at: null, registration_open: false, food_open: false, feedback_open: false,
+          feedback_questions: src.feedback_questions ? JSON.stringify(src.feedback_questions) : null };
         const cols = [...COLS, "banner_fallback", "partner_logo_fallback"];
         const q = await client.query(`INSERT INTO events(${cols.join(",")}) VALUES(${cols.map((_, i) => `$${i + 1}`).join(",")}) RETURNING id`,
           cols.map(c => values[c] ?? null));
@@ -352,6 +394,10 @@ function createEvents(pool) {
     });
   }
 
+  // The feedback form takes answers only while the current event's "Feedback form open" switch is on.
+  const feedbackOpen = () => !!(current() && current().feedback_open);
+  const currentFeedbackQuestions = () => feedbackQuestions(current() && current().feedback_questions);
+
   // Site Controls switches that belong to the current event.
   async function setCurrentSwitch(column, value) {
     if (!currentId || !["registration_open", "food_open"].includes(column)) return;
@@ -364,7 +410,7 @@ function createEvents(pool) {
     const mode = (ev && ev.menu_mode) || "BOTH";
     return mode === "BOTH" ? ["FOOD", "SNACKS"] : [mode];
   }
-  const api = { isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
+  const api = { feedbackOpen, currentFeedbackQuestions, isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
   createEvents.instance = api;
   return api;
 }
