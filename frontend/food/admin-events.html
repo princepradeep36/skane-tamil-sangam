@@ -281,6 +281,7 @@ function renderList() {
         <button class="btn" type="button" onclick="edit(${ev.id})">Edit</button>
         <button class="btn" type="button" onclick="duplicate(${ev.id})" title="Make a copy to edit into the next event">⧉ Duplicate</button>
         ${ev.isCurrent ? '' : `<button class="btn" type="button" onclick="makeCurrent(${ev.id})">Make current</button>`}
+        ${sessionStorage.getItem('user_role') === 'admin' && (ev.registrations || ev.orders) ? `<a class="btn" href="admin-event-data.html?admin=true&event=${ev.id}" title="Download this event's data to Excel, then delete it">🗄️ Export &amp; clear data</a>` : ''}
         ${!ev.isCurrent && !ev.registrations && !ev.orders ? `<button class="btn danger" type="button" onclick="removeEvent(${ev.id})">Delete</button>` : ''}
       </div>
     </div>`).join('') : '<div class="card ev">No events yet. Press “New event”.</div>';

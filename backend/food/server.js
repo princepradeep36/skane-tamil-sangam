@@ -14,6 +14,7 @@ const registerConnectionGame = require("./connection-game"); // not "whatsapp": 
 const registerQuizGame = require("./quiz-game");
 const registerSweets = require("./sweets");
 const registerFeedback = require("./feedback");
+const registerEventData = require("./event-data");
 const registerStaff = require("./staff");
 const createEvents = require("./events");
 
@@ -1477,6 +1478,7 @@ const ensureQuizTables = registerQuizGame(app, { pool, requireAdmin: requirePerm
 const ensureSweetsTable = registerSweets(app, { pool, requirePerm, hasPerm, wa, events });
 const ensureFeedbackTable = registerFeedback(app, { pool, requireVendor, requirePerm, vendorScope, normalizePhone: normalizeFoodPhone, events });
 events.register(app, { requirePerm, imageContentType, express });
+registerEventData(app, { pool, requireAdmin, events });
 
 initializeDatabase()
   .then(() => ensureEventRegistrationLifecycle())

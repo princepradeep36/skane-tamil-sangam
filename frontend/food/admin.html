@@ -301,6 +301,11 @@
                     <div class="title">Staff Accounts</div>
                     <div class="desc">Logins for volunteers and what each one can use</div>
                 </a>
+                <a href="admin-event-data.html?admin=true" class="card" data-area="admin">
+                    <div class="icon">🗄️</div>
+                    <div class="title">Export &amp; Clear Event Data</div>
+                    <div class="desc">Download an event's registrations, food orders and feedback to Excel, then delete them</div>
+                </a>
             </div>
         </section>
 
@@ -316,7 +321,7 @@
             'admin-orders.html': 'food', 'admin-vendors.html': 'food', 'vendor-live.html': 'food', 'vendor-stats.html': 'food', 'admin-feedback.html': 'registrations',
             'admin-event-registrations.html': 'registrations', 'admin-event-summary.html': 'registrations',
             'admin-event-swish.html': 'swish', 'admin-event-email.html': 'messages', 'admin-settings.html': 'settings', 'admin-events.html': 'settings',
-            'admin-sweets.html': 'scan', 'admin-connection.html': 'games', 'admin-quiz.html': 'games', 'admin-staff.html': 'admin'
+            'admin-sweets.html': 'scan', 'admin-connection.html': 'games', 'admin-quiz.html': 'games', 'admin-staff.html': 'admin', 'admin-event-data.html': 'admin'
         };
         const role = sessionStorage.getItem('user_role');
         function showCards() {

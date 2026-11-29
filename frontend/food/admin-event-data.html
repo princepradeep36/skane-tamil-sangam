@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Export & Clear Event Data - Admin</title>
+<style>
+:root { --primary: #007bff; --bg: #f4f7f9; --card: #ffffff; --text: #333; --red: #b42318; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 15px; }
+.wrap { max-width: 860px; margin: 0 auto; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.top h1 { margin: 0; font-size: 1.5rem; color: var(--primary); }
+.btn { text-decoration: none; background: #fff; border: 1px solid #ddd; color: #333; padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: .95rem; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.export { background: #198754; border-color: #198754; color: #fff; }
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.box { background: var(--card); border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.05); padding: 16px; margin-bottom: 14px; }
+.box h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.hint { color: #555; font-size: .92rem; margin: 0 0 10px; line-height: 1.5; }
+select, input[type=text] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+.stat { border: 1px solid #eee; border-radius: 10px; padding: 10px 12px; }
+.stat span { display: block; font-size: .8rem; color: #666; font-weight: 600; }
+.stat b { font-size: 1.4rem; }
+.danger-box { border: 2px solid #fecdca; background: #fffbfa; }
+.danger-box h2 { color: var(--red); }
+.danger-box ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.55; font-size: .92rem; }
+.msg { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: .92rem; line-height: 1.45; }
+.msg.ok { background: #dcfce7; color: #166534; }
+.msg.err { background: #fee2e2; color: #991b1b; }
+.msg.info { background: #eef2ff; color: #3730a3; }
+.step { display: inline-block; background: #1e1b4b; color: #fff; border-radius: 999px; width: 24px; height: 24px; text-align: center; line-height: 24px; font-size: .85rem; margin-right: 6px; }
+label { display: block; font-weight: 600; margin: 8px 0 6px; font-size: .92rem; }
+code { background: #f2f4f7; padding: 1px 5px; border-radius: 5px; }
+</style>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0056b3">
+    <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Tamil Sangam">
+    <script src="/js/pwa.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>🗄️ Export &amp; Clear Event Data</h1>
+    <a class="btn" href="admin.html?admin=true">🏠 Admin Home</a>
+  </div>
+
+  <div class="box">
+    <label for="eventSel" style="margin-top:0">Event</label>
+    <select id="eventSel"></select>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="box">
+    <h2><span class="step">1</span>Download everything to Excel</h2>
+    <p class="hint">One Excel file with a sheet for each kind of data: <b>Summary</b>, <b>Registrations</b>, <b>Food orders</b>, <b>Food order items</b>, <b>Feedback answers</b> and <b>Feedback vendor ratings</b>. Keep this file safe: it is the only copy once the data is deleted.</p>
+    <button class="btn export" id="exportBtn">📥 Download Excel file</button>
+    <div id="exportMsg"></div>
+  </div>
+
+  <div class="box danger-box">
+    <h2><span class="step" style="background:var(--red)">2</span>Delete this event's data</h2>
+    <p class="hint">This <b>cannot be undone</b> and there is no backup on the server. It deletes, for <b id="evName2">this event</b> only:</p>
+    <ul>
+      <li>all registrations, with their payment screenshots, check-ins, sweet box records and sent email/WhatsApp log</li>
+      <li>all Click2Eat food orders and their items (and guests' names/phones that have no other orders)</li>
+      <li>all feedback form answers and their vendor ratings</li>
+    </ul>
+    <p class="hint">It keeps the event itself (texts, banner, prices), other events, vendors, stalls, menus, Swish numbers, staff and vendor logins, and the games.</p>
+    <div id="blocked"></div>
+    <label for="confirmName">Type the event name to confirm: <code id="nameHint"></code></label>
+    <input type="text" id="confirmName" autocomplete="off" disabled placeholder="Download the Excel file first">
+    <div style="margin-top:12px"><button class="btn danger" id="clearBtn" disabled>🗑️ Delete all data for this event</button></div>
+    <div id="clearMsg"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="auth.js"></script>
+<script>
+checkAuth('admin');
+const API = '/food-api';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = d => d ? new Date(d).toLocaleString('sv-SE') : '';
+const yesNo = v => v === true ? 'Yes' : v === false ? 'No' : '';
+let events = [], ev = null, exportToken = null, blocked = null;
+
+function msg(id, kind, html) { $(id).innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; }
+
+function renderCounts(c) {
+  const items = [['Registrations', c.registrations], ['Food orders', c.orders], ['Food order items', c.orderItems], ['Feedback answers', c.feedback], ['Vendor ratings', c.vendorRatings]];
+  $('stats').innerHTML = items.map(([l, n]) => `<div class="stat"><span>${l}</span><b>${n}</b></div>`).join('');
+}
+
+function resetDelete() {
+  exportToken = null;
+  $('confirmName').value = '';
+  $('confirmName').disabled = true;
+  $('confirmName').placeholder = 'Download the Excel file first';
+  updateClearBtn();
+}
+function updateClearBtn() {
+  const ok = exportToken && !blocked && ev && $('confirmName').value.trim().replace(/\s+/g, ' ').toLowerCase() === ev.name.trim().replace(/\s+/g, ' ').toLowerCase();
+  $('clearBtn').disabled = !ok;
+}
+
+async function choose(id) {
+  ev = events.find(e => e.id === Number(id));
+  resetDelete();
+  msg('exportMsg'); msg('clearMsg');
+  $('evName2').textContent = ev.name;
+  $('nameHint').textContent = ev.name;
+  $('clearBtn').textContent = `🗑️ Delete all data for ${ev.shortName || ev.name}`;
+  $('stats').innerHTML = '';
+  const r = await authFetch(`${API}/admin/events/${ev.id}/data-counts`, { cache: 'no-store' });
+  const d = await r.json();
+  if (!r.ok) { msg('exportMsg', 'err', esc(d.error || 'Could not load the event.')); return; }
+  renderCounts(d.counts);
+  blocked = d.blockedReason;
+  $('blocked').innerHTML = blocked ? `<div class="msg info" style="margin:0 0 10px">${esc(blocked)}</div>` : '';
+}
+
+function sheet(rows, emptyRow) {
+  const list = rows.length ? rows : [emptyRow];
+  const ws = XLSX.utils.json_to_sheet(list);
+  ws['!cols'] = Object.keys(list[0]).map(k => ({ wch: Math.min(45, Math.max(k.length, ...list.map(r => String(r[k] ?? '').length)) + 2) }));
+  return ws;
+}
+
+function buildWorkbook(d) {
+  const activity = { GROUP_DANCE: 'Group Dance', GROUP_SINGING: 'Group Singing' };
+  const regs = d.registrations.map(x => ({
+    'ID': x.id, 'First Name': x.first_name, 'Last Name': x.last_name, 'Email': x.email, 'Phone': x.phone, 'WhatsApp': x.whatsapp,
+    'Adults': x.adults_count, 'Kids 6-12': x.kids_6_12_count, 'Kids <6': x.kids_below_6_count, 'Total People': Number(x.total_participants),
+    'Amount (kr)': Number(x.total_amount), 'Paid (kr)': Number(x.paid_amount || 0), 'Payment': x.payment_status, 'Payment Screenshot': x.payment_proof_uploaded_at ? 'Yes' : 'No',
+    'Assigned Swish': x.swish_number || '', 'Volunteer': x.volunteer_interest ? 'Yes' : 'No', 'Cultural': x.cultural_interest ? 'Yes' : 'No',
+    'Activity': x.cultural_interest ? (activity[x.cultural_activity_type] || x.cultural_activity_type || '') : '', 'Comments': x.comments || '',
+    'Photo Consent': x.photo_consent ? 'Yes' : 'No', 'Checked In': when(x.checked_in_at) || 'No', 'Checked In By': x.checked_in_by || '',
+    'Sweet Boxes Collected': x.sweets_collected_at ? `${x.sweets_boxes} at ${when(x.sweets_collected_at)}` : 'No', 'Sweet Boxes Given By': x.sweets_collected_by || '',
+    'Status': x.registration_status || 'ACTIVE', 'Cancelled': when(x.cancelled_at), 'Registered': when(x.created_at)
+  }));
+  const orders = d.orders.map(o => ({
+    'Order ID': o.id, 'Ordered': when(o.created_at), 'Guest Name': o.customer_name || '', 'Guest Phone': o.customer_phone || '', 'Stall': o.vendor_name || '',
+    'Total (kr)': Number(o.total), 'Payment': o.payment_status, 'Delivery': o.delivery_status, 'Food Delivery': o.food_delivery, 'Snacks Delivery': o.snacks_delivery
+  }));
+  const items = d.orderItems.map(i => ({
+    'Order ID': i.order_id, 'Ordered': when(i.created_at), 'Guest Name': i.customer_name || '', 'Guest Phone': i.customer_phone || '', 'Stall': i.vendor_name || '',
+    'Item': i.item_name || '(item deleted)', 'Category': i.category === 'SNACKS' ? 'Snacks' : 'Food', 'Quantity': i.quantity,
+    'Price (kr)': i.price == null ? '' : Number(i.price), 'Line Total (kr)': i.price == null ? '' : Number(i.price) * i.quantity, 'Order Payment': i.payment_status
+  }));
+  const byForm = {};
+  d.vendorRatings.forEach(v => { (byForm[v.event_feedback_id] = byForm[v.event_feedback_id] || []).push(v); });
+  const fb = d.feedback.map(f => ({
+    'ID': f.id, 'Submitted': when(f.created_at), 'Success of the event (1-5)': f.success_rating,
+    'What did you enjoy the most, what worked well?': f.enjoyed || '', 'What did not work or could have been better?': f.not_worked || '',
+    'Unforeseen problems?': yesNo(f.had_problems), 'How could we prepare better?': f.problems_prepare || '', 'What would you do differently next time?': f.differently || '',
+    'App: Registration (1-5)': f.app_reg_rating || '', 'App: Registration payment (1-5)': f.app_pay_rating || '', 'App: Food ordering (1-5)': f.app_food_rating || '', 'App: Game (1-5)': f.app_game_rating || '',
+    'Website/app comment': f.app_comment || '', 'Food stalls & Click2Eat (1-5)': f.food_rating || '', 'Food stalls comment': f.food_comment || '',
+    'Sweet boxes (1-5)': f.sweets_rating || '', 'Sweet boxes comment': f.sweets_comment || '',
+    'Vendor ratings': (byForm[f.id] || []).map(v => `${v.vendor_name}: ${v.rating}/5${v.comment ? ` (${v.comment})` : ''}`).join('; '),
+    'Any other comments?': f.other_comments || ''
+  }));
+  const vr = d.vendorRatings.map(v => ({ 'Feedback ID': v.event_feedback_id, 'Submitted': when(v.created_at), 'Stall': v.vendor_name || '', 'Rating (1-5)': v.rating, 'Comment': v.comment || '' }));
+  const sum = (list, f) => list.reduce((a, x) => a + Number(f(x) || 0), 0);
+  const active = d.registrations.filter(x => (x.registration_status || 'ACTIVE') !== 'CANCELLED');
+  const summary = [
+    { 'Item': 'Event', 'Value': d.event.name },
+    { 'Item': 'Event date', 'Value': d.event.date || '' },
+    { 'Item': 'Exported', 'Value': when(d.exportedAt) },
+    { 'Item': 'Registrations (all, incl. cancelled)', 'Value': d.registrations.length },
+    { 'Item': 'Registrations (active)', 'Value': active.length },
+    { 'Item': 'Registrations paid', 'Value': active.filter(x => x.payment_status === 'PAID').length },
+    { 'Item': 'People (active registrations)', 'Value': sum(active, x => x.total_participants) },
+    { 'Item': 'Registration amount (kr, active)', 'Value': sum(active, x => x.total_amount) },
+    { 'Item': 'Checked in', 'Value': active.filter(x => x.checked_in_at).length },
+    { 'Item': 'Food orders', 'Value': d.orders.length },
+    { 'Item': 'Food orders paid', 'Value': d.orders.filter(o => o.payment_status === 'PAID').length },
+    { 'Item': 'Food sales (kr, paid orders)', 'Value': sum(d.orders.filter(o => o.payment_status === 'PAID'), o => o.total) },
+    { 'Item': 'Feedback answers', 'Value': d.feedback.length },
+    { 'Item': 'Vendor ratings', 'Value': d.vendorRatings.length }
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet(summary), 'Summary');
+  XLSX.utils.book_append_sheet(wb, sheet(regs, { 'ID': '', 'Note': 'No registrations' }), 'Registrations');
+  XLSX.utils.book_append_sheet(wb, sheet(orders, { 'Order ID': '', 'Note': 'No food orders' }), 'Food orders');
+  XLSX.utils.book_append_sheet(wb, sheet(items, { 'Order ID': '', 'Note': 'No food order items' }), 'Food order items');
+  XLSX.utils.book_append_sheet(wb, sheet(fb, { 'ID': '', 'Note': 'No feedback answers' }), 'Feedback answers');
+  XLSX.utils.book_append_sheet(wb, sheet(vr, { 'Feedback ID': '', 'Note': 'No vendor ratings' }), 'Feedback vendor ratings');
+  return wb;
+}
+
+$('exportBtn').addEventListener('click', async () => {
+  if (!ev) return;
+  $('exportBtn').disabled = true;
+  msg('exportMsg', 'info', 'Preparing the Excel file…');
+  try {
+    const r = await authFetch(`${API}/admin/events/${ev.id}/data-export`, { cache: 'no-store' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not export.');
+    const name = `${(d.event.shortName || d.event.name).replace(/[^\w-]+/g, '-')}-all-data-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    XLSX.writeFile(buildWorkbook(d), name);
+    renderCounts(d.counts);
+    blocked = d.blockedReason;
+    exportToken = d.exportToken;
+    msg('exportMsg', 'ok', `Downloaded <b>${esc(name)}</b>. Open it and check it before deleting anything.`);
+    if (!blocked) { $('confirmName').disabled = false; $('confirmName').placeholder = ev.name; }
+    updateClearBtn();
+  } catch (e) {
+    msg('exportMsg', 'err', esc(e.message));
+  } finally { $('exportBtn').disabled = false; }
+});
+
+$('confirmName').addEventListener('input', updateClearBtn);
+
+$('clearBtn').addEventListener('click', async () => {
+  if ($('clearBtn').disabled) return;
+  if (!confirm(`Delete ALL registrations, food orders and feedback for "${ev.name}"?\n\nThis cannot be undone. Make sure you have kept the Excel file.`)) return;
+  $('clearBtn').disabled = true;
+  try {
+    const r = await authFetch(`${API}/admin/events/${ev.id}/data-clear`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmName: $('confirmName').value, exportToken })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not delete.');
+    const x = d.deleted;
+    resetDelete();
+    msg('clearMsg', 'ok', `Deleted for ${esc(ev.name)}: ${x.registrations} registrations, ${x.orders} food orders (${x.orderItems} items), ${x.feedback} feedback answers and ${x.vendorRatings} vendor ratings.`);
+    await choose(ev.id);
+    msg('clearMsg', 'ok', `Deleted for ${esc(ev.name)}: ${x.registrations} registrations, ${x.orders} food orders (${x.orderItems} items), ${x.feedback} feedback answers and ${x.vendorRatings} vendor ratings.`);
+  } catch (e) {
+    msg('clearMsg', 'err', esc(e.message));
+    if (/download/i.test(e.message)) resetDelete(); else updateClearBtn();
+  }
+});
+
+$('eventSel').addEventListener('change', e => choose(e.target.value));
+
+(async function init() {
+  const r = await authFetch(API + '/admin/events', { headers: { 'X-Event-Id': '' }, cache: 'no-store' });
+  events = await r.json();
+  if (!events.length) { $('eventSel').innerHTML = '<option>No events yet</option>'; $('exportBtn').disabled = true; return; }
+  $('eventSel').innerHTML = events.map(e => `<option value="${e.id}">${esc(e.emoji || '')} ${esc(e.name)}${e.isCurrent ? ' (current)' : ''}</option>`).join('');
+  const wanted = Number(new URLSearchParams(location.search).get('event'));
+  const first = events.find(e => e.id === wanted) || events.find(e => e.isCurrent) || events[0];
+  $('eventSel').value = first.id;
+  choose(first.id);
+})();
+</script>
+</body>
+</html>
