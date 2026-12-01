@@ -95,17 +95,23 @@ module.exports = function registerEventData(app, { pool, requireAdmin, events })
         exportsByToken.delete(String(b.exportToken));
         return res.status(409).json({ error: "Something changed since your download (a new registration, order, payment or feedback). Please download the Excel file again, then delete." });
       }
+      // scope: "orders" = registrations + food orders (feedback kept), "feedback" = feedback only, "all" = everything.
+      const scope = ["orders", "feedback", "all"].includes(b.scope) ? b.scope : "all";
       const counts = countsOf(data);
-      const log = await client.query(`DELETE FROM event_email_log WHERE registration_id IN (SELECT id FROM event_registrations WHERE event_id = $1)`, [ev.id]);
-      await client.query("DELETE FROM event_feedback WHERE event_id = $1", [ev.id]); // vendor ratings go with them
-      const custIds = (await client.query("SELECT DISTINCT customer_id FROM orders WHERE event_id = $1 AND customer_id IS NOT NULL", [ev.id])).rows.map(r => r.customer_id);
-      await client.query("DELETE FROM orders WHERE event_id = $1", [ev.id]); // order items go with them
-      const cust = await client.query(`DELETE FROM customers c WHERE c.id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)`, [custIds]);
-      await client.query("DELETE FROM event_registrations WHERE event_id = $1", [ev.id]); // screenshots, check-ins, sweet boxes go with them
+      let log = { rowCount: 0 }, cust = { rowCount: 0 };
+      if (scope !== "orders") await client.query("DELETE FROM event_feedback WHERE event_id = $1", [ev.id]); // vendor ratings go with them
+      else { counts.feedback = 0; counts.vendorRatings = 0; }
+      if (scope !== "feedback") {
+        log = await client.query(`DELETE FROM event_email_log WHERE registration_id IN (SELECT id FROM event_registrations WHERE event_id = $1)`, [ev.id]);
+        const custIds = (await client.query("SELECT DISTINCT customer_id FROM orders WHERE event_id = $1 AND customer_id IS NOT NULL", [ev.id])).rows.map(r => r.customer_id);
+        await client.query("DELETE FROM orders WHERE event_id = $1", [ev.id]); // order items go with them
+        cust = await client.query(`DELETE FROM customers c WHERE c.id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)`, [custIds]);
+        await client.query("DELETE FROM event_registrations WHERE event_id = $1", [ev.id]); // screenshots, check-ins, sweet boxes go with them
+      } else { counts.registrations = 0; counts.orders = 0; counts.orderItems = 0; }
       await client.query("COMMIT");
       exportsByToken.delete(String(b.exportToken));
       console.log(`Event data cleared for event ${ev.id} (${ev.name}) by ${req.user && (req.user.username || req.user.id)}:`, JSON.stringify(counts));
-      res.json({ success: true, deleted: { ...counts, messages: log.rowCount, guests: cust.rowCount } });
+      res.json({ success: true, scope, deleted: { ...counts, messages: log.rowCount, guests: cust.rowCount } });
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       res.status(500).json({ error: err.message });

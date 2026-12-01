@@ -33,6 +33,11 @@ select, input[type=text] { width: 100%; padding: 10px; border: 1px solid #ccc; b
 .step { display: inline-block; background: #1e1b4b; color: #fff; border-radius: 999px; width: 24px; height: 24px; text-align: center; line-height: 24px; font-size: .85rem; margin-right: 6px; }
 label { display: block; font-weight: 600; margin: 8px 0 6px; font-size: .92rem; }
 code { background: #f2f4f7; padding: 1px 5px; border-radius: 5px; }
+  .scope-pick { display:grid; gap:8px; margin:10px 0 12px; }
+  .scope-pick label { display:flex; gap:10px; align-items:flex-start; border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px; cursor:pointer; background:#fff; }
+  .scope-pick input { width:18px; height:18px; margin-top:2px; flex:none; }
+  .scope-pick label:has(input:checked) { border-color: var(--red); background:#fef2f2; }
+  li.kept { text-decoration: line-through; opacity:.45; }
 </style>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0056b3">
@@ -65,11 +70,16 @@ code { background: #f2f4f7; padding: 1px 5px; border-radius: 5px; }
 
   <div class="box danger-box">
     <h2><span class="step" style="background:var(--red)">2</span>Delete this event's data</h2>
-    <p class="hint">This <b>cannot be undone</b> and there is no backup on the server. It deletes, for <b id="evName2">this event</b> only:</p>
+    <p class="hint">This <b>cannot be undone</b> and there is no backup on the server. Choose what to delete for <b id="evName2">this event</b> only:</p>
+    <div class="scope-pick">
+      <label><input type="radio" name="scope" value="orders" checked> <span><b>Registrations and food orders</b> (feedback is kept)</span></label>
+      <label><input type="radio" name="scope" value="feedback"> <span><b>Feedback only</b> (registrations and food orders are kept)</span></label>
+      <label><input type="radio" name="scope" value="all"> <span><b>Everything</b>: registrations, food orders and feedback</span></label>
+    </div>
     <ul>
-      <li>all registrations, with their payment screenshots, check-ins, sweet box records and sent email/WhatsApp log</li>
-      <li>all Click2Eat food orders and their items (and guests' names/phones that have no other orders)</li>
-      <li>all feedback form answers and their vendor ratings</li>
+      <li data-part="orders">all registrations, with their payment screenshots, check-ins, sweet box records and sent email/WhatsApp log</li>
+      <li data-part="orders">all Click2Eat food orders and their items (and guests' names/phones that have no other orders)</li>
+      <li data-part="feedback">all feedback form answers and their vendor ratings</li>
     </ul>
     <p class="hint">It keeps the event itself (texts, banner, prices), other events, vendors, stalls, menus, Swish numbers, staff and vendor logins, and the games.</p>
     <div id="blocked"></div>
@@ -116,7 +126,7 @@ async function choose(id) {
   msg('exportMsg'); msg('clearMsg');
   $('evName2').textContent = ev.name;
   $('nameHint').textContent = ev.name;
-  $('clearBtn').textContent = `🗑️ Delete all data for ${ev.shortName || ev.name}`;
+  showScope();
   $('stats').innerHTML = '';
   const r = await authFetch(`${API}/admin/events/${ev.id}/data-counts`, { cache: 'no-store' });
   const d = await r.json();
@@ -217,23 +227,34 @@ $('exportBtn').addEventListener('click', async () => {
 });
 
 $('confirmName').addEventListener('input', updateClearBtn);
+// What to delete: registrations + food orders, feedback only, or everything.
+const SCOPE_TEXT = { orders: 'ALL registrations and food orders (feedback is kept)', feedback: 'ALL feedback answers and vendor ratings (registrations and food orders are kept)', all: 'ALL registrations, food orders and feedback' };
+const SCOPE_BUTTON = { orders: 'Delete registrations and food orders', feedback: 'Delete feedback', all: 'Delete everything' };
+const currentScope = () => (document.querySelector('input[name=scope]:checked') || {}).value || 'orders';
+function showScope() {
+  const scope = currentScope();
+  document.querySelectorAll('li[data-part]').forEach(li => li.classList.toggle('kept', scope !== 'all' && li.dataset.part !== scope));
+  $('clearBtn').textContent = `🗑️ ${SCOPE_BUTTON[scope]}${ev ? ` for ${ev.shortName || ev.name}` : ''}`;
+}
+document.querySelectorAll('input[name=scope]').forEach(r => r.addEventListener('change', showScope));
 
 $('clearBtn').addEventListener('click', async () => {
   if ($('clearBtn').disabled) return;
-  if (!confirm(`Delete ALL registrations, food orders and feedback for "${ev.name}"?\n\nThis cannot be undone. Make sure you have kept the Excel file.`)) return;
+  const scope = currentScope();
+  if (!confirm(`Delete ${SCOPE_TEXT[scope]} for "${ev.name}"?\n\nThis cannot be undone. Make sure you have kept the Excel file.`)) return;
   $('clearBtn').disabled = true;
   try {
     const r = await authFetch(`${API}/admin/events/${ev.id}/data-clear`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmName: $('confirmName').value, exportToken })
+      body: JSON.stringify({ confirmName: $('confirmName').value, exportToken, scope })
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not delete.');
     const x = d.deleted;
     resetDelete();
-    msg('clearMsg', 'ok', `Deleted for ${esc(ev.name)}: ${x.registrations} registrations, ${x.orders} food orders (${x.orderItems} items), ${x.feedback} feedback answers and ${x.vendorRatings} vendor ratings.`);
+    msg('clearMsg', 'ok', `Deleted for ${esc(ev.name)}: ${[scope !== 'feedback' && `${x.registrations} registrations, ${x.orders} food orders (${x.orderItems} items)`, scope !== 'orders' && `${x.feedback} feedback answers and ${x.vendorRatings} vendor ratings`].filter(Boolean).join(', ')}.`);
     await choose(ev.id);
-    msg('clearMsg', 'ok', `Deleted for ${esc(ev.name)}: ${x.registrations} registrations, ${x.orders} food orders (${x.orderItems} items), ${x.feedback} feedback answers and ${x.vendorRatings} vendor ratings.`);
+    msg('clearMsg', 'ok', `Deleted for ${esc(ev.name)}: ${[scope !== 'feedback' && `${x.registrations} registrations, ${x.orders} food orders (${x.orderItems} items)`, scope !== 'orders' && `${x.feedback} feedback answers and ${x.vendorRatings} vendor ratings`].filter(Boolean).join(', ')}.`);
   } catch (e) {
     msg('clearMsg', 'err', esc(e.message));
     if (/download/i.test(e.message)) resetDelete(); else updateClearBtn();
