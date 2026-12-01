@@ -5,6 +5,7 @@ const { bookingUrl, sweetsPassUrl, sweetsStartText } = require("./booking-link")
 const FEEDBACK_URL = `${(process.env.SITE_URL || "https://skanetamilsangam.duckdns.org").replace(/\/$/, "")}/feedback.html`;
 
 const events = require("./events");
+const { refOf } = require("./refs");
 
 // Header and footer use the registration's event (Events page): name, emoji, date, time and venue.
 const ev = r => events.of(r);
@@ -25,7 +26,7 @@ function paymentBlock(r) {
   if (r.payment_status === "PAID" || due <= 0) return "";
   return `💰 *Amount:* ${due} kr
 📱 *Swish:* ${r.swish_number || "will be shared soon"}
-📝 *Message:* ${short(r)} Reg ${r.id}
+📝 *Message:* ${short(r)} ${refOf(r)}
 
 👉 *Pay & confirm here:*
 ${bookingUrl(r)}
@@ -69,7 +70,7 @@ Thank you for registering for *${short(r)}*! 🎉 We are happy to welcome you.
 🎟️ *Your QR code*
 ${sweetsPassUrl(r)}
 
-👨‍👩‍👧 *Your registration #${r.id}*
+👨‍👩‍👧 *Your registration ${refOf(r)}*
 Adults: ${adults}
 Kids 6–12: ${kids612}
 Kids under 6: ${kidsUnder6}
@@ -105,7 +106,7 @@ Nandri! 🙏
 – Skåne Tamil Sangam`,
   // Admin-written text. {first_name}, {amount_due} and {registration_id} are filled in per family.
   CUSTOM: (r, custom) => {
-    const fill = s => String(s || "").replace(/\{first_name\}/g, r.first_name).replace(/\{amount_due\}/g, String(amountDue(r))).replace(/\{registration_id\}/g, String(r.id));
+    const fill = s => String(s || "").replace(/\{first_name\}/g, r.first_name).replace(/\{amount_due\}/g, String(amountDue(r))).replace(/\{registration_id\}/g, String(refOf(r))).replace(/\{reference\}/g, String(refOf(r)));
     const payment = custom.includePayment ? paymentBlock(r) : "";
     return `${HEADER(r)}
 
@@ -146,10 +147,10 @@ function people(r) {
 const swishText = r => r.swish_number ? String(r.swish_number) : "shared soon";
 
 const TEMPLATES = {
-  REGISTRATION: { name: "stsangam_registration_confirmed", params: r => [r.first_name, r.id, people(r), r.total_amount] },
-  PAYMENT_RECEIVED: { name: "stsangam_payment_received", params: r => [r.first_name, r.id, Math.min(Number(r.paid_amount || r.total_amount), Number(r.total_amount))] },
-  PAYMENT_REMINDER: { name: "stsangam_payment_reminder", params: r => [r.first_name, r.id, amountDue(r), swishText(r)] },
-  PAYMENT_OPEN: { name: "stsangam_payment_open", params: r => [r.first_name, r.id, amountDue(r), swishText(r)] }
+  REGISTRATION: { name: "stsangam_registration_confirmed", params: r => [r.first_name, refOf(r), people(r), r.total_amount] },
+  PAYMENT_RECEIVED: { name: "stsangam_payment_received", params: r => [r.first_name, refOf(r), Math.min(Number(r.paid_amount || r.total_amount), Number(r.total_amount))] },
+  PAYMENT_REMINDER: { name: "stsangam_payment_reminder", params: r => [r.first_name, refOf(r), amountDue(r), swishText(r)] },
+  PAYMENT_OPEN: { name: "stsangam_payment_open", params: r => [r.first_name, refOf(r), amountDue(r), swishText(r)] }
 };
 
 async function logWhatsapp(r, kind, status, error, batchId) {

@@ -299,7 +299,26 @@
     .fb-bar i { flex:1; height:8px; background:#eee; border-radius:4px; overflow:hidden; display:block; }
     .fb-bar i span { display:block; height:100%; background:#ffc107; }
     .fb-comment { margin:8px 0 0; white-space:pre-wrap; line-height:1.45; }
+    .order-code { display:inline-block; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight:800; font-size:1rem; color:#0056b3; background:#eef5ff; border:1px solid #cfe2ff; border-radius:6px; padding:2px 8px; margin-bottom:8px; }
+    .item-row.tick { cursor:pointer; align-items:center; }
+    .item-row.tick input { width:22px; height:22px; margin:0 10px 0 0; accent-color: var(--success); flex:none; cursor:pointer; }
+    .item-row.tick.done .item-name { text-decoration: line-through; color:#2e7d32; }
+    .tick-hint { font-size:.8rem; color:#666; margin:4px 0 0; }
+    .scan-btn { border:none; background: var(--primary); color:#fff; font-weight:700; border-radius:8px; padding:10px 14px; cursor:pointer; white-space:nowrap; }
+    .family-banner { background:#eef5ff; border:1px solid #cfe2ff; border-radius:10px; padding:10px 12px; margin:0 0 12px; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+    .family-banner b.ref { font-family: ui-monospace, Menlo, Consolas, monospace; color:#0056b3; }
+    .family-banner button { border:none; background:#fff; border:1px solid #cfe2ff; border-radius:8px; padding:6px 10px; cursor:pointer; }
+    .scan-modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
+    .scan-box { background:#fff; border-radius:14px; padding:16px; width:100%; max-width:420px; }
+    .scan-box h3 { margin:0 0 6px; }
+    .scan-box p { margin:0 0 10px; color:#555; font-size:.9rem; }
+    #reader { width:100%; min-height:240px; background:#111; border-radius:10px; overflow:hidden; }
+    .scan-box form { display:flex; gap:8px; margin-top:10px; }
+    .scan-box input { flex:1; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:1rem; min-width:0; }
+    .scan-box .row-btns { display:flex; justify-content:flex-end; margin-top:10px; }
+    .scan-err { color:#b91c1c; font-weight:700; margin-top:8px; font-size:.9rem; }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" defer></script>
 <link rel="stylesheet" href="../responsive.css?v=20261015">
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0056b3">
@@ -350,11 +369,15 @@
 
     <div class="toolbar" id="toolbar" hidden>
       <div class="order-tabs" role="tablist">
-        <button class="order-tab active" data-tab="paid" role="tab" onclick="selectTab('paid')">✅ Paid <span class="tab-count" id="count-paid">0</span></button>
+        <button class="order-tab active" data-tab="paid" role="tab" onclick="selectTab('paid')">🍽️ To deliver <span class="tab-count" id="count-paid">0</span></button>
+        <button class="order-tab" data-tab="delivered" role="tab" onclick="selectTab('delivered')">✅ Delivered <span class="tab-count" id="count-delivered">0</span></button>
         <button class="order-tab" data-tab="unpaid" role="tab" onclick="selectTab('unpaid')">⏳ Unpaid <span class="tab-count" id="count-unpaid">0</span></button>
         <button class="order-tab" data-tab="feedback" role="tab" onclick="selectTab('feedback')">⭐ Feedback <span class="tab-count" id="count-fb">0</span></button>
       </div>
-      <input type="search" class="search" id="search" placeholder="🔍 Search name, phone or item" oninput="renderOrders()" autocomplete="off">
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="search" class="search" id="search" placeholder="🔍 Ref no, name, phone or item" oninput="family = null; renderOrders()" autocomplete="off" style="flex:1; min-width:0;">
+        <button type="button" class="scan-btn" id="scanBtn" onclick="openScanner()">📷 Scan QR</button>
+      </div>
     </div>
 
     <div id="orders">
@@ -403,7 +426,7 @@
     // Admins (and food staff) can move a paid order back to unpaid, e.g. after a mistake.
     async function markUnpaid(orderId) {
       const order = allOrders.find(o => o.id === orderId);
-      if (!order || !confirm(`Mark order #${orderId} from ${order.name} (${money(order.total)}) as NOT paid? It moves back to the Unpaid tab and the customer can change it again.`)) return;
+      if (!order || !confirm(`Mark order ${order.code} from ${order.name} (${money(order.total)}) as NOT paid? It moves back to the Unpaid tab and the customer can change it again.`)) return;
       try {
         const res = await authFetch(`${API}/admin/order/${orderId}/payment`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "UNPAID" }) });
         if (!res.ok) throw new Error("Couldn't change the payment. Please try again.");
@@ -415,7 +438,7 @@
       const order = allOrders.find(o => o.id === orderId);
       if (!order || !confirm(`⚠️ Make sure you have received the payment!
 
-Check your Swish app (or cash) that ${money(order.total)} from ${order.name} for order #${orderId} has really arrived. A screenshot from the customer is not enough.
+Check your Swish app (or cash) that ${money(order.total)} from ${order.name} for order ${order.code} has really arrived. A screenshot from the customer is not enough.
 
 Only press OK if the money is in. The order then moves to Paid and the customer can't change it any more.`)) return;
       try {
@@ -481,6 +504,7 @@ Only press OK if the money is in. The order then moves to Paid and the customer 
                 name: row.customer_name,
                 phone: row.customer_phone,
                 status: row.delivery_status || 'Pending',
+                code: row.order_code || ('#' + row.order_id),
                 food: row.food_delivery || 'Pending',
                 snacks: row.snacks_delivery || 'Pending',
                 paid: row.paid,
@@ -499,20 +523,95 @@ Only press OK if the money is in. The order then moves to Paid and the customer 
 
     function matches(order, query) {
       if (!query) return true;
-      const text = [order.name, order.phone, `#${order.id}`, String(order.id), ...order.items.map(i => i.item_name)].join(' ').toLowerCase();
+      const text = [order.code, order.name, order.phone, `#${order.id}`, String(order.id), ...order.items.map(i => i.item_name)].join(' ').toLowerCase();
       return query.split(/\s+/).every(word => text.includes(word));
     }
 
     function itemsHtml(order) {
+      // Paid orders: tick each item as you hand it over.
+      const ticks = order.paid && order.items.every(i => i.item_id);
       return `<div class="item-list">
-            ${order.items.map(i => `
+            ${order.items.map(i => ticks ? `
+              <label class="item-row tick ${i.delivered ? 'done' : ''}">
+                <input type="checkbox" ${i.delivered ? 'checked' : ''} onchange="tickItem(${i.item_id}, this.checked)" aria-label="${esc(i.item_name)} handed over">
+                <span class="item-name">${esc(i.item_name)} <span class="cat-tag">${i.category === 'SNACKS' ? '🍿' : '🍛'}</span></span>
+                <span class="item-qty">x${i.quantity}</span>
+                <span class="item-price">${money(i.price * i.quantity)}</span>
+              </label>` : `
               <div class="item-row">
                 <span class="item-name">${esc(i.item_name)} <span class="cat-tag">${i.category === 'SNACKS' ? '🍿' : '🍛'}</span></span>
                 <span class="item-qty">x${i.quantity}</span>
                 <span class="item-price">${money(i.price * i.quantity)}</span>
               </div>
             `).join('')}
-          </div>`;
+          </div>${ticks ? '<p class="tick-hint">Tick each item as you hand it over.</p>' : ''}`;
+    }
+
+    function tickItem(itemId, delivered) {
+      authFetch(`${API}/vendor/order-item/${itemId}/delivered`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delivered })
+      }).then(async res => {
+        if (!res.ok) { const d = await res.json().catch(() => ({})); alert(d.error || "Couldn't save. Please try again."); }
+      }).finally(() => loadVendorOrders(currentVendorId()));
+    }
+    const currentVendorId = () => role === 'vendor' ? myId : vendorSelect.value;
+
+    // Scan the family's QR code (the same one used at the entrance and for sweet boxes), or type their
+    // reference number, to show only that family's orders at this stall.
+    let family = null, scanner = null, scanBusy = false;
+    function openScanner() {
+      if (!currentVendorId()) return alert("Choose a stall first.");
+      const modal = document.createElement('div');
+      modal.className = 'scan-modal'; modal.id = 'scanModal';
+      modal.innerHTML = `<div class="scan-box" role="dialog" aria-label="Scan family QR code">
+          <h3>📷 Scan the family's QR code</h3>
+          <p>The same QR code they show at the entrance and for sweet boxes. Or type their reference number.</p>
+          <div id="reader"></div>
+          <form onsubmit="event.preventDefault(); findFamily(this.code.value)">
+            <input name="code" placeholder="e.g. 1042" inputmode="numeric" autocomplete="off" autocapitalize="characters">
+            <button type="submit" class="scan-btn">Find</button>
+          </form>
+          <div class="scan-err" id="scanErr" hidden></div>
+          <div class="row-btns"><button type="button" class="unpay-link" onclick="closeScanner()">Close</button></div>
+        </div>`;
+      modal.addEventListener('click', e => { if (e.target === modal) closeScanner(); });
+      document.body.appendChild(modal);
+      if (typeof Html5Qrcode === 'undefined') { showScanError('The camera scanner could not load. Type the reference number instead.'); return; }
+      scanner = new Html5Qrcode('reader');
+      scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: (w, h) => { const n = Math.floor(Math.min(w, h) * 0.75); return { width: n, height: n }; } },
+        text => findFamily(text), () => {})
+        .catch(() => showScanError('Could not open the camera. Allow camera access for this site, or type the reference number.'));
+    }
+    function showScanError(msg) { const el = document.getElementById('scanErr'); if (el) { el.textContent = msg; el.hidden = false; } }
+    async function closeScanner() {
+      if (scanner && scanner.isScanning) { try { await scanner.stop(); } catch (e) { } }
+      scanner = null;
+      document.getElementById('scanModal')?.remove();
+    }
+    async function findFamily(code) {
+      if (scanBusy || !String(code || '').trim()) return;
+      scanBusy = true;
+      try {
+        const res = await authFetch(`${API}/vendor/find-family`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, vendorId: currentVendorId() }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showScanError(data.error || 'Not found.'); return; }
+        await closeScanner();
+        family = data;
+        document.getElementById("search").value = data.ref;
+        const here = data.orders, paidOpen = here.filter(o => o.payment_status === 'PAID' && o.delivery_status !== 'Delivered').length;
+        const done = here.filter(o => o.payment_status === 'PAID' && o.delivery_status === 'Delivered').length;
+        selectTab(paidOpen || !here.length ? 'paid' : done ? 'delivered' : 'unpaid');
+      } finally { scanBusy = false; }
+    }
+    function familyBannerHtml() {
+      if (!family) return '';
+      const o = family.orders, n = f => o.filter(f).length;
+      const toDeliver = n(x => x.payment_status === 'PAID' && x.delivery_status !== 'Delivered'), done = n(x => x.payment_status === 'PAID' && x.delivery_status === 'Delivered'), unpaid = n(x => x.payment_status !== 'PAID');
+      const text = o.length
+        ? [toDeliver && `${toDeliver} to deliver`, done && `${done} delivered`, unpaid && `${unpaid} not paid yet`].filter(Boolean).join(' · ') + ' at your stall'
+        : 'No orders at your stall';
+      return `<div class="family-banner"><span><b class="ref">${esc(family.ref)}</b> · ${esc(family.name)}<br><small>${text}${family.cancelled ? ' · ⚠️ registration cancelled' : ''}</small></span>
+        <button type="button" onclick="family = null; document.getElementById('search').value = ''; renderOrders()">Show all orders</button></div>`;
     }
 
     // Guests' star ratings and comments for this stall (from the event feedback form). No names or phone numbers.
@@ -532,23 +631,27 @@ Only press OK if the money is in. The order then moves to Paid and the customer 
 
     function renderOrders() {
       const query = document.getElementById("search").value.trim().toLowerCase();
-      const paid = allOrders.filter(o => o.paid);
+      // Paid orders are split: still to hand over, and fully delivered.
+      const paid = allOrders.filter(o => o.paid && o.status !== 'Delivered');
+      const delivered = allOrders.filter(o => o.paid && o.status === 'Delivered');
       const unpaid = allOrders.filter(o => !o.paid);
       document.getElementById("count-paid").textContent = paid.length;
+      document.getElementById("count-delivered").textContent = delivered.length;
       document.getElementById("count-unpaid").textContent = unpaid.length;
       document.getElementById("count-fb").textContent = vendorFeedback.count;
       document.querySelectorAll('.order-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === currentTab));
       document.getElementById("search").hidden = currentTab === 'feedback';
       if (currentTab === 'feedback') { renderFeedback(); return; }
 
-      const list = (currentTab === 'paid' ? paid : unpaid).filter(o => matches(o, query));
-      ordersDiv.innerHTML = currentTab === 'unpaid'
+      // After a QR scan, show exactly that family's orders (not every order whose phone happens to contain the digits).
+      const list = (currentTab === 'paid' ? paid : currentTab === 'delivered' ? delivered : unpaid).filter(o => family ? o.code === family.ref : matches(o, query));
+      ordersDiv.innerHTML = familyBannerHtml() + (currentTab === 'unpaid'
         ? `<p class="tab-note">Not paid yet, so don't prepare these. The customer can still change or cancel them. If you received the payment yourself, tap "Mark as paid".</p>
            <p class="tab-note warn">⚠️ Make sure you have received the payment in your Swish app (or as cash) before you mark an order as paid.</p>`
-        : '';
+        : '');
 
       if (!list.length) {
-        ordersDiv.innerHTML += `<div class="empty-state">${query ? 'No orders match your search.' : currentTab === 'paid' ? 'No paid orders yet.' : 'No orders waiting for payment.'}</div>`;
+        ordersDiv.innerHTML += `<div class="empty-state">${query ? 'No orders match your search here.' : currentTab === 'paid' ? 'Nothing waiting to be handed over.' : currentTab === 'delivered' ? 'No delivered orders yet.' : 'No orders waiting for payment.'}</div>`;
         return;
       }
 
@@ -567,25 +670,27 @@ Only press OK if the money is in. The order then moves to Paid and the customer 
 
           card.className = "customer-card";
           card.innerHTML = `
+          <div class="order-code">${esc(order.code)}</div>
           <div class="customer-header">
             <span class="customer-name">${esc(order.name)} <span style="font-weight:normal; font-size:0.8em; margin-left:10px; padding:2px 6px; border-radius:4px; background:#eee;">${esc(status)}</span></span>
             <span class="customer-phone">${esc(order.phone)}</span>
           </div>
           ${partStatusHtml(order)}
           ${itemsHtml(order)}
-          <div class="order-total"><span>Total paid · #${order.id}</span><span>${money(order.total)}</span></div>
+          <div class="order-total"><span>Total paid</span><span>${money(order.total)}</span></div>
           ${btnHtml}
           ${role !== 'vendor' ? `<button class="unpay-link" onclick="markUnpaid(${order.id})">Mark as unpaid (admin)</button>` : ''}`;
         } else {
           // Orders placed but not paid yet: shown so the stall can plan, but not to be prepared.
           card.className = "customer-card unpaid";
           card.innerHTML = `
+          <div class="order-code">${esc(order.code)}</div>
           <div class="customer-header">
             <span class="customer-name">${esc(order.name)}<span class="unpaid-tag">Not paid</span></span>
             <span class="customer-phone">${esc(order.phone)}</span>
           </div>
           ${itemsHtml(order)}
-          <div class="amount-due"><span>Amount due · #${order.id}</span><span>${money(order.total)}</span></div>
+          <div class="amount-due"><span>Amount due</span><span>${money(order.total)}</span></div>
           <button onclick="markPaid(${order.id})" class="status-btn" style="background:var(--success); color:white;">💰 Payment received · Mark as paid</button>`;
         }
         ordersDiv.appendChild(card);

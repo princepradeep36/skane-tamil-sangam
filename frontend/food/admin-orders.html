@@ -44,6 +44,7 @@
             font-size: 1.5rem;
         }
 
+        .order-code { display:inline-block; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: bold; font-size: 1rem; color: #0056b3; background: #eef5ff; border: 1px solid #cfe2ff; border-radius: 6px; padding: 2px 8px; margin-bottom: 6px; }
         .search-bar {
             width: 100%;
             padding: 12px;
@@ -208,7 +209,7 @@
             }
         </script>
 
-        <input class="search-bar" id="search" placeholder="Search by name, phone or vendor..." onkeyup="filterOrders()">
+        <input class="search-bar" id="search" placeholder="Search reference no (e.g. 1042), name, phone or vendor..." onkeyup="filterOrders()">
 
         <div id="orders-list">
             <div class="loading">Loading Orders...</div>
@@ -224,7 +225,7 @@
             try {
                 const res = await authFetch(`${API}/admin/orders`);
                 allOrders = await res.json();
-                renderOrders(allOrders);
+                filterOrders();
             } catch (err) {
                 document.getElementById("orders-list").innerHTML = '<p style="text-align:center; color:red">Failed to load orders.</p>';
             }
@@ -245,6 +246,7 @@
                 div.innerHTML = `
                 <div class="order-header">
                     <div class="customer-info">
+                        <div class="order-code">${order.order_code || ('#' + order.id)}</div>
                         <strong>${order.customer_name}</strong><br>
                         <span>${order.customer_phone}</span>
                     </div>
@@ -370,9 +372,14 @@
             } catch (err) { console.error(err); alert("Failed to update payment"); }
         }
 
+        // Opened with ?q=1042: show only those orders.
+        const startSearch = new URLSearchParams(location.search).get("q");
+        if (startSearch) document.getElementById("search").value = startSearch;
+
         function filterOrders() {
             const term = document.getElementById("search").value.toLowerCase();
             const filtered = allOrders.filter(o =>
+                String(o.order_code || '').toLowerCase().includes(term) ||
                 o.customer_name.toLowerCase().includes(term) ||
                 o.customer_phone.includes(term) ||
                 o.vendor_name.toLowerCase().includes(term)

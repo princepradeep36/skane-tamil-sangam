@@ -62,6 +62,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ari
 .unuse{background:transparent;color:inherit;text-decoration:underline;font-weight:600;padding:8px}
 [hidden]{display:none!important}
 @media(max-width:380px){.people{grid-template-columns:repeat(2,1fr)}}
+.ref{font-family:ui-monospace,Menlo,Consolas,monospace}
 </style>
 <link rel="stylesheet" href="../responsive.css?v=20261015">
     <link rel="manifest" href="/manifest.webmanifest">
@@ -103,7 +104,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ari
 
   <div class="card">
     <form class="manual" id="manualForm">
-      <input id="manualCode" placeholder="Or type the code, e.g. 12-AbC…" autocomplete="off" autocapitalize="off">
+      <input id="manualCode" placeholder="Or type the reference, e.g. 1042" autocomplete="off" autocapitalize="off" inputmode="text">
       <button class="btn" type="submit">Check</button>
     </form>
   </div>
@@ -196,7 +197,8 @@ function scanNext() {
 }
 
 const nextBtn = '<button class="btn next">Scan next ›</button>';
-const whoLine = d => (d.name ? `<div class="who">${esc(d.name)} · #${d.id}</div>` : '');
+let lastRef = '';
+const whoLine = d => { lastRef = d.ref || (d.id ? '#' + d.id : ''); return d.name ? `<div class="who">${esc(d.name)} · <b class="ref">${esc(lastRef)}</b></div>` : ''; };
 const peopleGrid = d => `<div class="people">
     <div><b>${d.adults}</b><span>Adults</span></div>
     <div><b>${d.kids612}</b><span>Kids 6–12</span></div>
@@ -271,20 +273,20 @@ function showSweets(d, code) {
 }
 
 async function undoCheckin(id) {
-  if (!confirm(`Undo the check-in for registration #${id}? It will show as not checked in.`)) return;
+  if (!confirm(`Undo the check-in for registration ${esc(lastRef || '#' + id)}? It will show as not checked in.`)) return;
   const r = await authFetch(`${API}/admin/checkin/${id}`, { method: 'DELETE' });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return alert(d.error || 'Could not change it.');
-  showResult('give', `↩️ Check-in undone<div class="who" style="margin-top:6px">Registration #${id} is not checked in now.</div>${nextBtn}`);
+  showResult('give', `↩️ Check-in undone<div class="who" style="margin-top:6px">Registration ${esc(lastRef || '#' + id)} is not checked in now.</div>${nextBtn}`);
   loadSummary();
 }
 
 async function markUnused(id) {
-  if (!confirm(`Mark the sweet boxes for registration #${id} as not collected? The family can then collect their boxes again.`)) return;
+  if (!confirm(`Mark the sweet boxes for registration ${esc(lastRef || '#' + id)} as not collected? The family can then collect their boxes again.`)) return;
   const r = await authFetch(`${API}/admin/sweets/${id}`, { method: 'DELETE' });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return alert(d.error || 'Could not change it.');
-  showResult('give', `↩️ Marked as not collected<div class="who" style="margin-top:6px">Registration #${id} can collect again.</div>${nextBtn}`);
+  showResult('give', `↩️ Marked as not collected<div class="who" style="margin-top:6px">Registration ${esc(lastRef || '#' + id)} can collect again.</div>${nextBtn}`);
   loadSummary();
 }
 

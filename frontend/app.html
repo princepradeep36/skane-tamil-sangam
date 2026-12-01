@@ -105,7 +105,8 @@
         @keyframes sk { to { background-position: -200% 0 } }
         .foot { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 18px; }
         .foot a { color: var(--muted); }
-    </style>
+        .ref { font-family: ui-monospace, Menlo, Consolas, monospace; color: #0056b3; font-weight: 800; }
+</style>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0056b3">
     <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png">
@@ -296,8 +297,8 @@
             const kids = Number(reg.kids6to12 || 0) + Number(reg.kidsUnder6 || 0);
             if (kids) people.push(`${kids} kid${kids === 1 ? '' : 's'}`);
             status = paid
-                ? `<div class="status ok"><span class="ico">✅</span><div><b>You're registered and paid</b><span class="muted">${esc(reg.name)} · ${people.join(', ')}${reg.checkedIn ? ' · checked in' : ''}</span></div></div>`
-                : `<div class="status warn"><span class="ico">⏳</span><div><b>Registered, payment pending</b><span class="muted">${esc(reg.name)} · ${people.join(', ')} · ${kr(reg.amountDue || reg.total)} to pay</span></div></div>`;
+                ? `<div class="status ok"><span class="ico">✅</span><div><b>You're registered and paid</b><span class="muted">${reg.refCode ? `<b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')}${reg.checkedIn ? ' · checked in' : ''}</span></div></div>`
+                : `<div class="status warn"><span class="ico">⏳</span><div><b>Registered, payment pending</b><span class="muted">${reg.refCode ? `<b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')} · ${kr(reg.amountDue || reg.total)} to pay</span></div></div>`;
             buttons = `<div class="btns">
                 <a class="btn gold" href="${esc(reg.passUrl)}">🎟️ My QR code</a>
                 <a class="btn ${paid ? 'ghost' : 'primary'}" href="${esc(reg.bookingUrl)}">${paid ? 'View booking' : '💳 Pay now'}</a></div>`;
@@ -334,7 +335,7 @@
         const name = data.registration ? data.registration.name : (data.member.firstName || '');
         const q = `phone=${encodeURIComponent(phone)}&name=${encodeURIComponent(name)}`;
         const list = orders.length ? `<ul class="orders">${orders.map(o => `<li>
-                <div class="v"><b>${esc(o.vendor)}</b><span class="muted">#${o.id} · ${o.items} item${o.items === 1 ? '' : 's'} · ${esc(o.delivery_status || 'Pending')}</span></div>
+                <div class="v"><b>${esc(o.vendor)}</b><span class="muted"><b class="ref">${esc(o.order_code || ('#' + o.id))}</b> · ${o.items} item${o.items === 1 ? '' : 's'} · ${esc(o.delivery_status || 'Pending')}</span></div>
                 <span class="chip ${o.payment_status === 'PAID' ? 'paid' : 'unpaid'}">${o.payment_status === 'PAID' ? 'Paid' : 'Unpaid'}</span>
                 <span class="amt">${kr(o.total)}</span></li>`).join('')}</ul>`
             : `<p class="muted" style="margin:0">No food orders yet.</p>`;

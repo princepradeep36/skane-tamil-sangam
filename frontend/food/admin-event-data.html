@@ -136,7 +136,7 @@ function sheet(rows, emptyRow) {
 function buildWorkbook(d) {
   const activity = { GROUP_DANCE: 'Group Dance', GROUP_SINGING: 'Group Singing' };
   const regs = d.registrations.map(x => ({
-    'ID': x.id, 'First Name': x.first_name, 'Last Name': x.last_name, 'Email': x.email, 'Phone': x.phone, 'WhatsApp': x.whatsapp,
+    'Reference': x.ref_code || '', 'ID': x.id, 'First Name': x.first_name, 'Last Name': x.last_name, 'Email': x.email, 'Phone': x.phone, 'WhatsApp': x.whatsapp,
     'Adults': x.adults_count, 'Kids 6-12': x.kids_6_12_count, 'Kids <6': x.kids_below_6_count, 'Total People': Number(x.total_participants),
     'Amount (kr)': Number(x.total_amount), 'Paid (kr)': Number(x.paid_amount || 0), 'Payment': x.payment_status, 'Payment Screenshot': x.payment_proof_uploaded_at ? 'Yes' : 'No',
     'Assigned Swish': x.swish_number || '', 'Volunteer': x.volunteer_interest ? 'Yes' : 'No', 'Cultural': x.cultural_interest ? 'Yes' : 'No',
@@ -146,11 +146,11 @@ function buildWorkbook(d) {
     'Status': x.registration_status || 'ACTIVE', 'Cancelled': when(x.cancelled_at), 'Registered': when(x.created_at)
   }));
   const orders = d.orders.map(o => ({
-    'Order ID': o.id, 'Ordered': when(o.created_at), 'Guest Name': o.customer_name || '', 'Guest Phone': o.customer_phone || '', 'Stall': o.vendor_name || '',
+    'Order No': o.order_code || '', 'Order ID': o.id, 'Ordered': when(o.created_at), 'Guest Name': o.customer_name || '', 'Guest Phone': o.customer_phone || '', 'Stall': o.vendor_name || '',
     'Total (kr)': Number(o.total), 'Payment': o.payment_status, 'Delivery': o.delivery_status, 'Food Delivery': o.food_delivery, 'Snacks Delivery': o.snacks_delivery
   }));
   const items = d.orderItems.map(i => ({
-    'Order ID': i.order_id, 'Ordered': when(i.created_at), 'Guest Name': i.customer_name || '', 'Guest Phone': i.customer_phone || '', 'Stall': i.vendor_name || '',
+    'Order No': i.order_code || '', 'Order ID': i.order_id, 'Ordered': when(i.created_at), 'Guest Name': i.customer_name || '', 'Guest Phone': i.customer_phone || '', 'Stall': i.vendor_name || '',
     'Item': i.item_name || '(item deleted)', 'Category': i.category === 'SNACKS' ? 'Snacks' : 'Food', 'Quantity': i.quantity,
     'Price (kr)': i.price == null ? '' : Number(i.price), 'Line Total (kr)': i.price == null ? '' : Number(i.price) * i.quantity, 'Order Payment': i.payment_status
   }));

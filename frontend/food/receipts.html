@@ -124,7 +124,8 @@
       border-radius: 4px;
       text-transform: uppercase;
     }
-  </style>
+    .order-no { display:inline-block; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight:bold; font-size:0.9rem; color:#0056b3; background:#eef5ff; border:1px solid #cfe2ff; border-radius:6px; padding:1px 7px; margin-bottom:4px; }
+</style>
   <script src="validation.js"></script>
 <link rel="stylesheet" href="../responsive.css?v=20261015">
     <link rel="manifest" href="/manifest.webmanifest">
@@ -226,7 +227,7 @@
           card.className = "receipt-card";
           card.innerHTML = `
           <div class="vendor-name" style="display:flex; justify-content:space-between; align-items:center;">
-             <span>${order.vendor}</span>
+             <span><span class="order-no">${order.order_code || ('#' + order.id)}</span><br>${order.vendor}</span>
              <span class="status-badge" style="background:${statusBg}; color:${statusColor};">${statusText}</span>
           </div>
           <div id="items_${order.id}" style="min-height: 40px;">
@@ -254,7 +255,7 @@
 
         container.innerHTML = items.map(i => `
         <div class="item-row">
-          <div class="item-info">${i.item_name}</div>
+          <div class="item-info">${i.delivered ? '<span title="Handed over" style="color:#2e7d32">✅</span> ' : ''}${i.item_name}</div>
           <div class="item-qty">x${i.quantity}</div>
           <div class="item-price">${i.price * i.quantity}kr</div>
         </div>

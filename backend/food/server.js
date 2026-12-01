@@ -9,7 +9,7 @@ const pool = require("./db");
 const initializeDatabase = require("./init-db");
 const mailer = require("./mailer");
 const wa = require("./whatsapp");
-const { validBookingKey, bookingUrl, sweetsPassUrl } = require("./booking-link");
+const { validBookingKey, bookingUrl, sweetsPassUrl, readSweetsPass } = require("./booking-link");
 const registerConnectionGame = require("./connection-game"); // not "whatsapp": route bodies use that name for the phone field
 const registerQuizGame = require("./quiz-game");
 const registerSweets = require("./sweets");
@@ -17,6 +17,7 @@ const registerFeedback = require("./feedback");
 const registerEventData = require("./event-data");
 const registerStaff = require("./staff");
 const createEvents = require("./events");
+const { ensureRefs, nextOrderCode, registrationIdFromRef } = require("./refs");
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error("JWT_SECRET environment variable is required");
@@ -423,7 +424,7 @@ async function foodOrderEligibility(phone) {
     error: "We couldn't find an event registration for this phone number. Food orders are only for registered guests who have paid. Please register for the event first, or use the phone number you registered with." };
   if (!digits) return notRegistered;
   const normalized = normalizeInternationalPhone(String(phone));
-  const q = await pool.query(`SELECT payment_status FROM event_registrations
+  const q = await pool.query(`SELECT id, payment_status FROM event_registrations
     WHERE registration_status <> 'CANCELLED' AND event_id = $4
       AND (phone = $1 OR phone = $2 OR (length($3) = 10 AND left($3, 1) <> '0' AND phone LIKE '+%' AND right(phone, 10) = $3))
     ORDER BY (payment_status = 'PAID') DESC, id LIMIT 1`,
@@ -431,7 +432,7 @@ async function foodOrderEligibility(phone) {
   if (!q.rows.length) return notRegistered;
   if (q.rows[0].payment_status !== "PAID") return { eligible: false, code: "NOT_PAID",
     error: "Your event registration isn't paid yet. Please pay your event fee and mark it as paid on the event registration page, then come back to order food." };
-  return { eligible: true };
+  return { eligible: true, registrationId: q.rows[0].id };
 }
 
 app.get("/food-eligibility/:phone", async (req, res) => {
@@ -495,28 +496,33 @@ app.post("/order", requireFoodOrderingOpen, async (req, res) => {
   }
   const customerId = customer.rows[0].id;
 
+  const placed = [];
   for (const vendorId in cart) {
     let total = 0;
     cart[vendorId].items.forEach(i => total += i.price * i.quantity);
     const pStatus = cart[vendorId].paid ? 'PAID' : 'UNPAID';
 
+    // Every order carries the family's reference number (the one number for everything).
+    const code = await nextOrderCode(pool, eligibility.registrationId);
     const order = await pool.query(
-      "INSERT INTO orders(customer_id, vendor_id, total, payment_status, delivery_status, event_id) VALUES($1,$2,$3,$4,'Pending',$5) RETURNING id",
-      [customerId, vendorId, total, pStatus, events.currentEventId()]
+      `INSERT INTO orders(customer_id, vendor_id, total, payment_status, delivery_status, event_id, registration_id, order_no, order_code)
+       VALUES($1,$2,$3,$4,'Pending',$5,$6,$7,$8) RETURNING id, order_code`,
+      [customerId, vendorId, total, pStatus, events.currentEventId(), eligibility.registrationId || null, code?.orderNo || null, code?.orderCode || null]
     );
+    placed.push({ id: order.rows[0].id, orderCode: order.rows[0].order_code, vendorId: Number(vendorId) });
 
     for (const item of cart[vendorId].items) {
       await pool.query("INSERT INTO order_items(order_id, menu_item_id, quantity) VALUES($1,$2,$3)",
         [order.rows[0].id, item.id, item.quantity]);
     }
   }
-  res.json({ success: true });
+  res.json({ success: true, orders: placed });
 });
 
 app.get("/orders/:phone", async (req, res) => {
   if (events.isOver()) return res.json([]);
   const data = await pool.query(`
-    SELECT o.id, o.total, o.payment_status, o.delivery_status, v.name AS vendor, o.vendor_id,
+    SELECT o.id, o.order_code, o.total, o.payment_status, o.delivery_status, v.name AS vendor, o.vendor_id,
       o.food_delivery, o.snacks_delivery,
       EXISTS (SELECT 1 FROM order_items pi JOIN menu_items pm ON pm.id = pi.menu_item_id WHERE pi.order_id = o.id AND pm.category <> 'SNACKS') AS has_food,
       EXISTS (SELECT 1 FROM order_items pi JOIN menu_items pm ON pm.id = pi.menu_item_id WHERE pi.order_id = o.id AND pm.category = 'SNACKS') AS has_snacks
@@ -527,7 +533,7 @@ app.get("/orders/:phone", async (req, res) => {
 
 app.get("/order/:id/details", async (req, res) => {
   const data = await pool.query(`
-    SELECT oi.id, m.item_name, oi.quantity, m.price, m.category FROM order_items oi
+    SELECT oi.id, m.item_name, oi.quantity, m.price, m.category, oi.delivered FROM order_items oi
     JOIN menu_items m ON oi.menu_item_id = m.id WHERE oi.order_id=$1 ORDER BY oi.id`, [req.params.id]);
   res.json(data.rows);
 });
@@ -646,11 +652,12 @@ app.get("/vendor-orders/:vendorId", requireVendor, async (req, res) => {
   const vendorId = vendorScope(req, req.params.vendorId);
   if (req.user.role !== "admin" && Number(req.params.vendorId) !== vendorId) return res.status(403).json({ error: "Cannot access another vendor" });
   const data = await pool.query(`
-    SELECT o.id AS order_id, o.delivery_status, o.food_delivery, o.snacks_delivery, o.total, c.name AS customer_name, c.phone AS customer_phone, m.item_name, m.price, m.category, oi.quantity
+    SELECT o.id AS order_id, o.order_code, o.delivery_status, o.food_delivery, o.snacks_delivery, o.total, c.name AS customer_name, c.phone AS customer_phone,
+      oi.id AS item_id, oi.delivered, m.item_name, m.price, m.category, oi.quantity
     FROM orders o JOIN customers c ON o.customer_id = c.id
     JOIN order_items oi ON o.id = oi.order_id
     JOIN menu_items m ON oi.menu_item_id = m.id
-    WHERE o.vendor_id = $1 AND o.payment_status = 'PAID' AND o.event_id = $2 ORDER BY o.id DESC`, [vendorId, events.adminEventId(req)]);
+    WHERE o.vendor_id = $1 AND o.payment_status = 'PAID' AND o.event_id = $2 ORDER BY o.id DESC, oi.id`, [vendorId, events.adminEventId(req)]);
   res.json(data.rows);
 });
 
@@ -660,7 +667,7 @@ app.get("/vendor-unpaid-orders/:vendorId", requireVendor, async (req, res) => {
   if (req.user.role !== "admin" && Number(req.params.vendorId) !== vendorId) return res.status(403).json({ error: "Cannot access another vendor" });
   try {
     const data = await pool.query(`
-      SELECT o.id AS order_id, o.total, c.name AS customer_name, c.phone AS customer_phone, m.item_name, m.price, m.category, oi.quantity
+      SELECT o.id AS order_id, o.order_code, o.total, c.name AS customer_name, c.phone AS customer_phone, m.item_name, m.price, m.category, oi.quantity
       FROM orders o JOIN customers c ON o.customer_id = c.id
       JOIN order_items oi ON o.id = oi.order_id
       JOIN menu_items m ON oi.menu_item_id = m.id
@@ -734,9 +741,51 @@ app.put("/order/:id/delivery", requireVendor, async (req, res) => {
     if (req.user.role !== "admin") { params.push(req.user.vendorId); query += ` AND vendor_id = $${params.length}`; }
     const result = await pool.query(query + " RETURNING id", params);
     if (!result.rows.length) return res.status(404).json({ error: "Order not found" });
+    // Keep the per-item ticks in line with the part (or whole order) that was just marked.
+    await pool.query(`UPDATE order_items oi SET delivered = $2 FROM menu_items m
+      WHERE oi.order_id = $1 AND m.id = oi.menu_item_id AND ($3::text IS NULL OR (CASE WHEN m.category = 'SNACKS' THEN 'SNACKS' ELSE 'FOOD' END) = $3)`,
+      [req.params.id, status === "Delivered", part || null]);
     await refreshDeliveryStatus(req.params.id);
     const o = await pool.query("SELECT delivery_status, food_delivery, snacks_delivery FROM orders WHERE id = $1", [req.params.id]);
     res.json({ success: true, ...o.rows[0] });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// A vendor ticks one item as handed over (or unticks it). When every Food (or Snacks) item of the order
+// is ticked, that part counts as delivered, and the order is Delivered when all its parts are.
+app.put("/vendor/order-item/:id/delivered", requireVendor, async (req, res) => {
+  try {
+    const params = [req.params.id];
+    let query = `SELECT oi.id, oi.order_id FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.id = $1 AND o.payment_status = 'PAID'`;
+    if (req.user.role !== "admin") { query += " AND o.vendor_id = $2"; params.push(req.user.vendorId); }
+    const item = (await pool.query(query, params)).rows[0];
+    if (!item) return res.status(404).json({ error: "Item not found, or the order isn't paid yet." });
+    await pool.query("UPDATE order_items SET delivered = $2 WHERE id = $1", [item.id, !!req.body.delivered]);
+    await pool.query(`UPDATE orders o SET
+        food_delivery = CASE WHEN EXISTS (SELECT 1 FROM order_items i JOIN menu_items m ON m.id = i.menu_item_id WHERE i.order_id = o.id AND m.category <> 'SNACKS' AND NOT i.delivered) THEN 'Pending' ELSE 'Delivered' END,
+        snacks_delivery = CASE WHEN EXISTS (SELECT 1 FROM order_items i JOIN menu_items m ON m.id = i.menu_item_id WHERE i.order_id = o.id AND m.category = 'SNACKS' AND NOT i.delivered) THEN 'Pending' ELSE 'Delivered' END,
+        delivery_status = CASE WHEN delivery_status = 'Pending' THEN 'Accepted' ELSE delivery_status END
+      WHERE o.id = $1`, [item.order_id]);
+    await refreshDeliveryStatus(item.order_id);
+    const o = await pool.query("SELECT delivery_status, food_delivery, snacks_delivery FROM orders WHERE id = $1", [item.order_id]);
+    res.json({ success: true, ...o.rows[0] });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// A stall scans a family's QR code (the same one used at the entrance and for sweet boxes), or types
+// their reference number, to find that family's orders at the stall.
+app.post("/vendor/find-family", requireVendor, async (req, res) => {
+  try {
+    const text = String(req.body?.code || "").trim();
+    const id = readSweetsPass(text) || await registrationIdFromRef(pool, text);
+    if (!id) return res.status(404).json({ error: "This is not a Sangam QR code or reference number." });
+    const r = (await pool.query("SELECT id, ref_code, first_name, last_name, event_id, payment_status, registration_status FROM event_registrations WHERE id = $1", [id])).rows[0];
+    if (!r || r.event_id !== events.currentEventId()) return res.status(404).json({ error: "This QR code is for another event." });
+    const vendorId = vendorScope(req, req.body?.vendorId);
+    const orders = await pool.query(`SELECT o.order_code, o.payment_status, o.delivery_status FROM orders o
+      WHERE o.registration_id = $1 AND ($2::int IS NULL OR o.vendor_id = $2) ORDER BY o.order_no, o.id`, [r.id, vendorId || null]);
+    res.json({ ref: r.ref_code, name: `${r.first_name} ${r.last_name}`.trim(), cancelled: r.registration_status === "CANCELLED",
+      registrationPaid: r.payment_status === "PAID", orders: orders.rows });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -1355,7 +1404,7 @@ async function recalcOrderTotal(orderId) {
 app.get("/admin/orders", requirePerm("food"), async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT o.id, o.total, o.payment_status, o.delivery_status, o.created_at,
+      SELECT o.id, o.order_code, o.total, o.payment_status, o.delivery_status, o.created_at,
              v.name AS vendor_name, c.name AS customer_name, c.phone AS customer_phone,
       o.food_delivery, o.snacks_delivery,
       EXISTS (SELECT 1 FROM order_items pi JOIN menu_items pm ON pm.id = pi.menu_item_id WHERE pi.order_id = o.id AND pm.category <> 'SNACKS') AS has_food,
@@ -1448,7 +1497,7 @@ app.get("/my/booking", async (req, res) => {
     if (r) {
       const checkin = await pool.query("SELECT checked_in_at FROM event_checkins WHERE registration_id=$1", [r.id]).catch(() => ({ rows: [] }));
       result.registration = {
-        name: `${r.first_name} ${r.last_name}`.trim(), phone: r.phone,
+        name: `${r.first_name} ${r.last_name}`.trim(), phone: r.phone, refCode: r.ref_code,
         adults: r.adults_count, kids6to12: r.kids_6_12_count, kidsUnder6: r.kids_below_6_count,
         total: r.total_amount, amountDue: Number(r.amount_due), paymentStatus: r.payment_status,
         checkedIn: !!(checkin.rows[0] && checkin.rows[0].checked_in_at),
@@ -1458,7 +1507,7 @@ app.get("/my/booking", async (req, res) => {
     }
     const orderPhone = r ? r.phone : phone;
     if (orderPhone) {
-      const orders = await pool.query(`SELECT o.id, o.total, o.payment_status, o.delivery_status, v.name AS vendor,
+      const orders = await pool.query(`SELECT o.id, o.order_code, o.total, o.payment_status, o.delivery_status, v.name AS vendor,
           (SELECT COALESCE(SUM(oi.quantity),0) FROM order_items oi WHERE oi.order_id = o.id)::int AS items
         FROM orders o JOIN vendors v ON v.id = o.vendor_id JOIN customers c ON c.id = o.customer_id
         WHERE c.phone = ANY($1) AND o.event_id = $2 ORDER BY o.id DESC`, [customerPhones(orderPhone), events.currentEventId()]);
@@ -1491,5 +1540,6 @@ initializeDatabase()
   .then(() => ensureFeedbackTable())
   .then(() => ensureSiteSettings())
   .then(() => events.ensureTables())
+  .then(() => ensureRefs(pool))
   .then(() => app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`)))
   .catch(err => { console.error('Failed to initialize event registration lifecycle:', err); process.exit(1); });

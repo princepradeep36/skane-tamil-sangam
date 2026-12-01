@@ -285,6 +285,7 @@
             display: flex;
             justify-content: center;
         }
+        .order-no { display:inline-block; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight:bold; font-size:0.95rem; color:#0056b3; background:#eef5ff; border:1px solid #cfe2ff; border-radius:6px; padding:2px 8px; margin-bottom:6px; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="validation.js"></script>
@@ -339,6 +340,7 @@
         let orderingOpen = true;
         const itemsCache = {};
         const orderVendor = {};
+        const orderCode = {};
         const totals = {};
         const esc = s => Validation.escapeHtml(String(s ?? ''));
 
@@ -402,6 +404,7 @@
                     const swishNum = vendorDetails ? vendorDetails.swish : '';
 
                     card.innerHTML = `
+          <div class="order-no">Order ${order.order_code || ('#' + order.id)}</div>
           <div class="vendor-name">${order.vendor}</div>
           <div style="font-size:0.85rem; color:#666; margin-bottom:10px;">Swish: ${swishNum}</div>
           
@@ -424,6 +427,7 @@
         `;
                     totals[order.id] = Number(order.total);
                     orderVendor[order.id] = order.vendor;
+                    orderCode[order.id] = order.order_code || ('#' + order.id);
                     ordersDiv.appendChild(card);
                     fetchItems(order.id);
                 }
@@ -544,7 +548,7 @@
                 version: 1,
                 payee: { value: swishNum },
                 amount: { value: amount },
-                message: { value: "Food Order" }
+                message: { value: orderCode[orderId] || "Food Order" }
             };
 
             const swishPayload = JSON.stringify(swishData);
@@ -558,7 +562,7 @@
                 window.location.href = swishUrl;
             } else {
                 // The Swish app's scanner reads C<number>;<amount>;<message>;<lock>, not swish:// links.
-                showQR(`C${String(swishNum).replace(/\D/g, '')};${amount};Food Order;0`);
+                showQR(`C${String(swishNum).replace(/\D/g, '')};${amount};${orderCode[orderId] || 'Food Order'};0`);
             }
         }
 
@@ -616,7 +620,7 @@
             card.querySelectorAll('.qty button, .remove-btn, .add-item').forEach(el => { el.disabled = true; });
             card.querySelectorAll('.edit-hint').forEach(el => { el.hidden = true; });
             const actions = card.querySelector('.payment-actions');
-            actions.innerHTML = `<div class="paid-note">✅ <b>Paid</b> · order #${orderId}. Show your Swish payment at the stall to collect your order.
+            actions.innerHTML = `<div class="paid-note">✅ <b>Paid</b> · order <b>${orderCode[orderId] || ("#" + orderId)}</b>. Show your Swish payment at the stall to collect your order.
                 <br><a href="receipts.html?phone=${encodeURIComponent(document.getElementById('phone').value)}">View receipts</a></div>`;
         }
     </script>

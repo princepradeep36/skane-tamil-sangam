@@ -7,6 +7,7 @@
 // Who may do what comes from staff accounts (staff.js): "checkin" for the entrance, "sweets" for the
 // sweets counter, "scan_override" to give boxes anyway and to undo a scan; full admins can do everything.
 // Scans only work for registrations of the current event (Events page).
+const { registrationIdFromRef } = require("./refs");
 const { sweetsPassCode, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen } = require("./booking-link");
 
 module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, events }) {
@@ -25,7 +26,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
   }
 
   async function registrationWithCollection(id) {
-    const q = await pool.query(`SELECT r.id, r.event_id, r.first_name, r.last_name, r.adults_count, r.kids_6_12_count, r.kids_below_6_count,
+    const q = await pool.query(`SELECT r.id, r.ref_code, r.event_id, r.first_name, r.last_name, r.adults_count, r.kids_6_12_count, r.kids_below_6_count,
         r.payment_status, r.registration_status, GREATEST(r.total_amount - r.paid_amount, 0) AS amount_due,
         c.boxes AS collected_boxes, c.collected_at, c.collected_by, k.checked_in_at, k.checked_in_by
       FROM event_registrations r
@@ -38,7 +39,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
   function family(r) {
     const adults = Number(r.adults_count) || 0, kids612 = Number(r.kids_6_12_count) || 0, kidsUnder6 = Number(r.kids_below_6_count) || 0;
     return {
-      id: r.id, name: `${r.first_name} ${r.last_name}`,
+      id: r.id, ref: r.ref_code || `#${r.id}`, name: `${r.first_name} ${r.last_name}`,
       adults, kids612, kidsUnder6, people: adults + kids612 + kidsUnder6,
       boxes: adults, paid: r.payment_status === "PAID", amountDue: Number(r.amount_due) || 0,
       checkedIn: r.checked_in_at ? { at: r.checked_in_at, by: r.checked_in_by } : null,
@@ -72,7 +73,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
   // Entrance: shows who is registered and marks the registration as checked in (once).
   app.post("/admin/checkin/scan", requirePerm("checkin"), async (req, res) => {
     try {
-      const id = readSweetsPass(req.body?.code);
+      const id = readSweetsPass(req.body?.code) || await registrationIdFromRef(pool, req.body?.code);
       const r = id && await registrationWithCollection(id);
       if (!r) return res.status(404).json({ result: "INVALID", error: "This is not a valid QR code from the Sangam." });
       if (notThisEvent(r)) return res.status(404).json({ result: "INVALID", error: otherEventError(r) });
@@ -100,7 +101,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
   app.post("/admin/sweets/scan", requirePerm("sweets"), async (req, res) => {
     try {
       const force = !!req.body?.force && hasPerm(req, "scan_override"); // "Give anyway" needs that access
-      const id = readSweetsPass(req.body?.code);
+      const id = readSweetsPass(req.body?.code) || await registrationIdFromRef(pool, req.body?.code);
       const r = id && await registrationWithCollection(id);
       if (!r) return res.status(404).json({ result: "INVALID", error: "This is not a valid QR code from the Sangam." });
       if (notThisEvent(r)) return res.status(404).json({ result: "INVALID", error: otherEventError(r) });

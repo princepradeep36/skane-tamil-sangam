@@ -20,11 +20,11 @@ module.exports = function registerEventData(app, { pool, requireAdmin, events })
       LEFT JOIN event_sweet_collections sw ON sw.registration_id = r.id
       LEFT JOIN event_checkins ci ON ci.registration_id = r.id
       WHERE r.event_id = $1 ORDER BY r.id`, [eventId])).rows;
-    const orders = (await db.query(`SELECT o.id, o.total, o.payment_status, o.delivery_status, o.food_delivery, o.snacks_delivery, o.created_at,
+    const orders = (await db.query(`SELECT o.id, o.order_code, o.total, o.payment_status, o.delivery_status, o.food_delivery, o.snacks_delivery, o.created_at,
         v.name AS vendor_name, c.name AS customer_name, c.phone AS customer_phone
       FROM orders o LEFT JOIN vendors v ON v.id = o.vendor_id LEFT JOIN customers c ON c.id = o.customer_id
       WHERE o.event_id = $1 ORDER BY o.id`, [eventId])).rows;
-    const orderItems = (await db.query(`SELECT oi.id, oi.order_id, oi.quantity, m.item_name, m.category, m.price, v.name AS vendor_name,
+    const orderItems = (await db.query(`SELECT oi.id, oi.order_id, o.order_code, oi.quantity, m.item_name, m.category, m.price, v.name AS vendor_name,
         o.payment_status, o.created_at, c.name AS customer_name, c.phone AS customer_phone
       FROM order_items oi JOIN orders o ON o.id = oi.order_id
       LEFT JOIN menu_items m ON m.id = oi.menu_item_id LEFT JOIN vendors v ON v.id = o.vendor_id LEFT JOIN customers c ON c.id = o.customer_id

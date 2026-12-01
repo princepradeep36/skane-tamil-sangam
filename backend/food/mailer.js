@@ -5,6 +5,7 @@ const nodemailer = require("nodemailer");
 const pool = require("./db");
 const { bookingUrl } = require("./booking-link");
 const events = require("./events");
+const { refOf } = require("./refs");
 
 // Name, emoji and "Sunday 15 November 2026 at Tryckeriet, from 10:00 AM" of the registration's event.
 function eventInfo(r) {
@@ -68,7 +69,7 @@ function paymentBlock(r) {
   const due = amountDue(r);
   if (r.payment_status === "PAID" || due <= 0) return "";
   if (!r.swish_number) return `<p><b>Payment:</b> ${due} kr. The payment details will be shared soon.</p>`;
-  return `<p style="background:#fff8e6;border:1px solid #f4d48a;border-radius:12px;padding:12px 14px"><b>Amount to pay: ${due} kr</b><br>Swish number: <b>${esc(r.swish_number)}</b><br>Message: ${esc(eventInfo(r).short)} Reg ${esc(r.id)}</p>
+  return `<p style="background:#fff8e6;border:1px solid #f4d48a;border-radius:12px;padding:12px 14px"><b>Amount to pay: ${due} kr</b><br>Swish number: <b>${esc(r.swish_number)}</b><br>Message: ${esc(eventInfo(r).short)} ${esc(refOf(r))}</p>
 <p>After paying, open <a href="${esc(bookingUrl(r))}">your booking</a>, upload the Swish screenshot and tap <b>Mark as Paid</b>.</p>`;
 }
 
@@ -79,14 +80,14 @@ const TEMPLATES = {
     subject: `Your ${e.short} registration is confirmed`,
     html: layout("Registration confirmed", `<p>Vanakkam ${esc(r.first_name)},</p>
 <p>Thank you for registering for <b>Skåne Tamil Sangam ${esc(e.short)}</b>. Here are your details:</p>
-<p><b>Registration number:</b> ${esc(r.id)}<br><b>Participants:</b> ${esc(participants(r))}<br><b>Registration fee:</b> ${esc(r.total_amount)} kr</p>
+<p><b>Reference number:</b> ${esc(refOf(r))}<br><b>Participants:</b> ${esc(participants(r))}<br><b>Registration fee:</b> ${esc(r.total_amount)} kr</p>
 ${paymentBlock(r)}
 <p>You can view or change your booking at any time with this button.</p>${button("Open my registration", bookingUrl(r))}
 ${seeYou(e)}`, r) }; },
   PAYMENT_RECEIVED: r => { const e = eventInfo(r); return {
     subject: `Payment received – ${e.short}`,
     html: layout("Payment received", `<p>Vanakkam ${esc(r.first_name)},</p>
-<p>We have received your payment confirmation for registration <b>${esc(r.id)}</b>. Your registration for <b>Skåne Tamil Sangam ${esc(e.short)}</b> is complete. Thank you!</p>
+<p>We have received your payment confirmation for registration <b>${esc(refOf(r))}</b>. Your registration for <b>Skåne Tamil Sangam ${esc(e.short)}</b> is complete. Thank you!</p>
 <p><b>Participants:</b> ${esc(participants(r))}<br><b>Paid:</b> ${esc(Math.min(Number(r.paid_amount || r.total_amount), Number(r.total_amount)))} kr</p>
 ${seeYou(e)}`, r) }; },
   PAYMENT_OPEN: r => { const e = eventInfo(r); return {
@@ -97,12 +98,12 @@ ${paymentBlock(r)}${button("Pay for my registration", bookingUrl(r))}`, r) }; },
   PAYMENT_REMINDER: r => { const e = eventInfo(r); return {
     subject: `Reminder: please complete your ${e.short} payment`,
     html: layout("Payment reminder", `<p>Vanakkam ${esc(r.first_name)},</p>
-<p>This is a friendly reminder that the payment for your ${esc(e.short)} registration (number <b>${esc(r.id)}</b>) is still pending.</p>
+<p>This is a friendly reminder that the payment for your ${esc(e.short)} registration (reference <b>${esc(refOf(r))}</b>) is still pending.</p>
 ${paymentBlock(r)}${button("Pay now", bookingUrl(r))}
 <p>If you have already paid, please upload your Swish screenshot and tap Mark as Paid on the registration page so we can confirm it.</p>`, r) }; },
   // Admin-written message. {first_name}, {amount_due} and {registration_id} are filled in per person.
   CUSTOM: (r, custom) => {
-    const fill = s => String(s || "").replace(/\{first_name\}/g, r.first_name).replace(/\{amount_due\}/g, String(amountDue(r))).replace(/\{registration_id\}/g, String(r.id));
+    const fill = s => String(s || "").replace(/\{first_name\}/g, r.first_name).replace(/\{amount_due\}/g, String(amountDue(r))).replace(/\{registration_id\}/g, String(refOf(r))).replace(/\{reference\}/g, String(refOf(r)));
     const body = esc(fill(custom.body)).replace(/\n/g, "<br>");
     return {
       subject: fill(custom.subject).slice(0, 200),

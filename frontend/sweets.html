@@ -79,7 +79,7 @@ const code = new URLSearchParams(location.search).get('pass') || '';
     } else if (sweets && !p.open && p.startsAt) state = `<div class="state warn">🕒 Sweet box distribution starts at <b>${startTime}</b> on ${startDay}. Until then this QR code won't work for sweets, so please keep it safe.${unpaid ? `<br><br>${unpaid}` : ''}</div>`;
     else if (unpaid) state = `<div class="state warn">${unpaid}</div>`;
     box.innerHTML = `<h1>🎟️ Your QR code</h1>
-      <p class="who">${esc(p.name)} · Registration #${p.id}</p>
+      <p class="who">${esc(p.name)} · <b style="font-family:ui-monospace,Menlo,Consolas,monospace">${esc(p.ref || ("#" + p.id))}</b></p>
       <div class="people">
         <div><b>${p.adults}</b><span>Adults</span></div><div><b>${p.kids612}</b><span>Kids 6–12</span></div>
         <div><b>${p.kidsUnder6}</b><span>Kids under 6</span></div><div><b>${p.people}</b><span>Total</span></div>

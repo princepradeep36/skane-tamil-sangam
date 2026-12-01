@@ -129,7 +129,7 @@ th{background:#f8fafc}
     </div>
     <div id="waCustomBox" style="display:none">
       <div class="field"><label for="waMessage">Message</label><textarea id="waMessage" maxlength="2000" placeholder="Vanakkam {first_name}, …"></textarea>
-        <span class="hint">You can use {first_name}, {amount_due} and {registration_id}. Use *stars* for <b>bold</b> in WhatsApp.</span></div>
+        <span class="hint">You can use {first_name}, {amount_due} and {reference} (their reference number, e.g. 1042). Use *stars* for <b>bold</b> in WhatsApp.</span></div>
       <label class="check"><input type="checkbox" id="waIncludePayment" checked> Add each family's payment details (amount, Swish number) if they have not paid</label>
     </div>
     <label class="check"><input type="checkbox" id="waHideRecent" checked> Hide families I already sent this message to in the last 24 hours</label>
@@ -165,7 +165,7 @@ th{background:#f8fafc}
     <div id="customBox" style="display:none">
       <div class="field"><label for="subject">Subject</label><input type="text" id="subject" maxlength="150" placeholder="e.g. Programme update"></div>
       <div class="field"><label for="message">Message</label><textarea id="message" maxlength="5000" placeholder="Vanakkam {first_name}, …"></textarea>
-        <span class="hint">You can use {first_name}, {amount_due} and {registration_id}. They are filled in for each family.</span></div>
+        <span class="hint">You can use {first_name}, {amount_due} and {reference} (their reference number, e.g. 1042). They are filled in for each family.</span></div>
       <label class="check"><input type="checkbox" id="includePayment"> Add each family's payment details (amount, Swish number) if they have not paid</label>
     </div>
     <label class="check"><input type="checkbox" id="skipRecent" checked> Skip families who already got this email in the last 24 hours</label>

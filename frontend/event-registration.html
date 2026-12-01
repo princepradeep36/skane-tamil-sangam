@@ -490,7 +490,7 @@
         }
 
         function swishPaymentUrl(registration) {
-            const data = {version:1,payee:{value:registration.swish_number},amount:{value:amountDue(registration)},message:{value:`${eventShort()} Reg ${registration.id}`}};
+            const data = {version:1,payee:{value:registration.swish_number},amount:{value:amountDue(registration)},message:{value:`${eventShort()} ${registration.ref_code || registration.id}`}};
             return `swish://payment?data=${encodeURIComponent(JSON.stringify(data))}`;
         }
 
@@ -498,7 +498,7 @@
         // (C<number>;<amount>;<message>;<lock>, lock 0 = nothing editable), not swish:// links.
         function swishQrText(registration) {
             const payee = String(registration.swish_number || '').replace(/\D/g, '');
-            return `C${payee};${amountDue(registration)};${eventShort()} Reg ${registration.id};0`;
+            return `C${payee};${amountDue(registration)};${eventShort()} ${registration.ref_code || registration.id};0`;
         }
 
         function showEventSwishQR(registration) {
@@ -543,7 +543,22 @@
             window.scrollTo({ top, behavior: instant === true ? 'auto' : 'smooth' });
         }
 
+        // The family's reference number (e.g. 1042): it links the booking, QR code, payments and food orders.
+        function showRefBadge(registration) {
+            const panel = document.getElementById('payment-panel');
+            let badge = document.getElementById('savedRef');
+            if (!badge) {
+                badge = document.createElement('div');
+                badge.id = 'savedRef';
+                badge.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef5ff;border:1px solid #cfe2ff;border-radius:12px;padding:12px 16px;margin-bottom:16px';
+                panel.insertBefore(badge, panel.firstChild);
+            }
+            const ref = String(registration.ref_code || '').replace(/[<>&"']/g, '');
+            badge.hidden = !ref;
+            badge.innerHTML = `<span style="font-size:.85rem;color:#555">Your reference number</span><strong style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.35rem;color:#0056b3;letter-spacing:.5px">${ref}</strong><span style="font-size:.8rem;color:#666;flex-basis:100%">Use it for your Swish message, your food orders and any questions to the Sangam.</span>`;
+        }
         function showSavedPayment(registration) {
+            showRefBadge(registration);
             document.getElementById('goPaymentBtn').classList.toggle('hidden', !paymentPending(registration));
             document.getElementById('savedEmail').textContent = registration.email || 'your email address';
             document.getElementById('payment-panel').classList.remove('hidden');
@@ -643,6 +658,7 @@
                 <div class="thanks-lamps" aria-hidden="true">${eventEmoji}✨${eventEmoji}</div>
                 <h2 id="thanksTitle">Thank you${name ? ', ' + name : ''}!</h2>
                 <p>Your registration for <strong>Skåne Tamil Sangam ${escText(eventShort())}</strong> is complete and your payment is received.</p>
+                ${registration.ref_code ? `<p>Your reference number: <strong style="font-family:ui-monospace,Menlo,Consolas,monospace;color:#0056b3">${escText(registration.ref_code)}</strong></p>` : ''}
                 <div class="spam-note">📧 A payment confirmation email is on its way. If it is not in your inbox, check your Spam / Junk folder and mark it as "Not spam".</div>
                 ${EVENT && EVENT.thanksHtml ? `<div class="thanks-extra">${EVENT.thanksHtml}</div>` : ''}
                 ${EVENT && EVENT.whenText ? `<p class="thanks-when">See you on ${escText(EVENT.whenText)}.</p>` : ''}
@@ -729,7 +745,7 @@
                     showSavedPayment(data);
 
                     document.getElementById('modify-alert').classList.remove('hidden');
-                    document.getElementById('modify-name').textContent = `Booking found for ${data.first_name} ${data.last_name}.`;
+                    document.getElementById('modify-name').textContent = `Booking found for ${data.first_name} ${data.last_name}${data.ref_code ? ' · ' + data.ref_code : ''}.`;
                     document.getElementById('submit-btn').textContent = 'Update My Registration';
                     document.getElementById('lookup-panel').classList.add('hidden');
                     statusMsg.style.display = 'none';
@@ -841,13 +857,13 @@
                 });
                 if (response.ok) {
                     statusMsg.className = 'alert alert-success';
-                    statusMsg.textContent = currentRegistrationId ? 'Registration updated! ✨' : 'Registration successful! ✨';
                     const saved = await response.json();
+                    statusMsg.textContent = (currentRegistrationId ? 'Registration updated! ✨' : 'Registration successful! ✨') + (saved.ref_code ? ` Your reference number is ${saved.ref_code}.` : '');
                     currentRegistrationId = saved.id;
                     showSavedPayment(saved);
                     document.getElementById('submit-btn').textContent = 'Update My Registration';
                     document.getElementById('modify-alert').classList.remove('hidden');
-                    document.getElementById('modify-name').textContent = `Booking for ${saved.first_name} ${saved.last_name}.`;
+                    document.getElementById('modify-name').textContent = `Booking for ${saved.first_name} ${saved.last_name}${saved.ref_code ? ' · ' + saved.ref_code : ''}.`;
                     document.getElementById('lookup-panel').classList.add('hidden');
                 } else {
                     const errorData = await response.json().catch(() => ({}));
