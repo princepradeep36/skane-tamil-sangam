@@ -261,6 +261,34 @@ app.delete("/admin/vendor/:id", requirePerm("food"), async (req,res) => {
   } catch(err) { res.status(409).json({error:"Vendor cannot be deleted while related orders exist. Deactivate menu items instead."}); }
 });
 
+// Full admins: delete every stall with its menu, item photos and vendor logins, to set up new
+// stalls for the next event. Refused while food orders still point at the stalls (deleting a stall
+// would delete its orders): those are cleared per event on Export & Clear Event Data first.
+// Stall ratings in event feedback keep the stall's name. Event Swish numbers are not touched.
+app.post("/admin/vendors/delete-all", requireAdmin, async (req, res) => {
+  if (String(req.body?.confirm || "").trim().toUpperCase() !== "DELETE ALL STALLS")
+    return res.status(400).json({ error: 'Please type DELETE ALL STALLS to confirm.' });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const orders = await client.query(`SELECT COALESCE(e.short_name, 'an earlier event') AS event, COUNT(*)::int AS n
+      FROM orders o LEFT JOIN events e ON e.id = o.event_id WHERE o.vendor_id IS NOT NULL GROUP BY 1 ORDER BY 1`);
+    if (orders.rows.length) {
+      await client.query("ROLLBACK");
+      const list = orders.rows.map(r => `${r.n} for ${r.event}`).join(", ");
+      return res.status(409).json({ error: `The stalls still have food orders (${list}). Download and clear them first on Admin → Settings → Export & Clear Event Data, then delete the stalls.` });
+    }
+    await client.query("UPDATE feedback f SET vendor_name = v.name FROM vendors v WHERE v.id = f.vendor_id AND f.vendor_name IS NULL");
+    const logins = await client.query("DELETE FROM users WHERE role = 'vendor' RETURNING id");
+    const items = await client.query("SELECT COUNT(*)::int AS n FROM menu_items WHERE vendor_id IS NOT NULL");
+    const stalls = await client.query("DELETE FROM vendors RETURNING id"); // menus and item photos go with them
+    await client.query("COMMIT");
+    console.log(`All stalls deleted by ${req.user.username || req.user.userId}: ${stalls.rowCount} stalls, ${items.rows[0].n} items, ${logins.rowCount} logins`);
+    res.json({ success: true, stalls: stalls.rowCount, items: items.rows[0].n, logins: logins.rowCount });
+  } catch (err) { await client.query("ROLLBACK"); res.status(500).json({ error: err.message }); }
+  finally { client.release(); }
+});
+
 app.get("/vendors", async (req, res) => {
   const vendors = await pool.query(`
     SELECT 

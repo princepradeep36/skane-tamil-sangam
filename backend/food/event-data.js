@@ -30,7 +30,7 @@ module.exports = function registerEventData(app, { pool, requireAdmin, events })
       LEFT JOIN menu_items m ON m.id = oi.menu_item_id LEFT JOIN vendors v ON v.id = o.vendor_id LEFT JOIN customers c ON c.id = o.customer_id
       WHERE o.event_id = $1 ORDER BY oi.order_id, oi.id`, [eventId])).rows;
     const feedback = (await db.query("SELECT * FROM event_feedback WHERE event_id = $1 ORDER BY id", [eventId])).rows;
-    const vendorRatings = (await db.query(`SELECT f.id, f.event_feedback_id, v.name AS vendor_name, f.rating, f.comment, f.created_at
+    const vendorRatings = (await db.query(`SELECT f.id, f.event_feedback_id, COALESCE(v.name, f.vendor_name) AS vendor_name, f.rating, f.comment, f.created_at
       FROM feedback f JOIN event_feedback ef ON ef.id = f.event_feedback_id LEFT JOIN vendors v ON v.id = f.vendor_id
       WHERE ef.event_id = $1 ORDER BY f.event_feedback_id, f.id`, [eventId])).rows;
     return { registrations, orders, orderItems, feedback, vendorRatings };

@@ -245,6 +245,13 @@
       }
     </script>
 
+    <div class="admin-card" id="fresh-start" hidden style="border:1px solid #fecaca;background:#fff7f7">
+      <div class="card-title">New event? Start with no stalls</div>
+      <p style="margin:0 0 12px;color:#555">Deletes every stall with its menu, item photos and vendor logins, so you can add the stalls for the next event. Clear the old event's food orders first on Export &amp; Clear Event Data.</p>
+      <button class="btn-delete-vendor" onclick="deleteAllVendors()">🗑️ Delete all stalls</button>
+    </div>
+    <script>if (sessionStorage.getItem('user_role') === 'admin') document.getElementById('fresh-start').hidden = false;</script>
+
     <div class="admin-card">
       <div class="card-title">Create New Vendor</div>
       <div class="form-group">
@@ -416,6 +423,19 @@
       const text = `Click2Eat vendor login\nLink: ${location.origin}/food/login.html\nUsername: ${username}\nPassword: ${password}`;
       if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => alert("Copied"), () => prompt("Copy these details:", text));
       else prompt("Copy these details:", text);
+    }
+
+    // Full admins: remove every stall to set up new ones for the next event.
+    async function deleteAllVendors() {
+      const typed = prompt('This deletes ALL stalls with their menus, item photos and vendor logins, so you can add new stalls for the next event.\n\nFeedback ratings keep the stall names. Event registrations and Swish numbers are not touched.\n\nType DELETE ALL STALLS to confirm:');
+      if (typed === null) return;
+      try {
+        const res = await authFetch(`${API}/admin/vendors/delete-all`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: typed }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not delete the stalls.");
+        alert(`Done: ${data.stalls} stalls, ${data.items} menu items and ${data.logins} vendor logins deleted. You can now add the new stalls.`);
+        loadVendors();
+      } catch (err) { alert(err.message); }
     }
 
     function deleteVendor(id) {

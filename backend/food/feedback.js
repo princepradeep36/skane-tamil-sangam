@@ -44,6 +44,12 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
     // Vendor ratings belong to one form submission.
     await pool.query(`ALTER TABLE feedback ADD COLUMN IF NOT EXISTS event_feedback_id INTEGER NULL REFERENCES event_feedback(id) ON DELETE CASCADE`);
     await pool.query(`CREATE INDEX IF NOT EXISTS feedback_vendor_idx ON feedback(vendor_id)`);
+    // Stall ratings keep the stall's name, so they survive when the stalls are deleted for a new
+    // event (Admin → Stall & Menu Admin → Delete all stalls). The link to vendors is dropped for that.
+    await pool.query(`ALTER TABLE feedback ADD COLUMN IF NOT EXISTS vendor_name VARCHAR(255) NULL`);
+    await pool.query(`UPDATE feedback f SET vendor_name = v.name FROM vendors v WHERE v.id = f.vendor_id AND f.vendor_name IS NULL`);
+    const fks = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'feedback'::regclass AND confrelid = 'vendors'::regclass AND contype = 'f'`);
+    for (const { conname } of fks.rows) await pool.query(`ALTER TABLE feedback DROP CONSTRAINT "${conname}"`);
   }
 
   app.get("/feedback/vendors", async (req, res) => {
@@ -84,7 +90,7 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
          stars(b.foodRating), text(b.foodComment), stars(b.sweetsRating), text(b.sweetsComment), name, phone,
          stars(b.appRegRating), stars(b.appPayRating), stars(b.appFoodRating), stars(b.appGameRating), text(b.appComment), text(b.otherComments), events.feedbackEvent().id]);
       for (const v of vendorRatings.filter(v => known.has(v.id))) {
-        await pool.query("INSERT INTO feedback(vendor_id, rating, comment, name, phone, event_feedback_id) VALUES($1,$2,$3,$4,$5,$6)",
+        await pool.query("INSERT INTO feedback(vendor_id, rating, comment, name, phone, event_feedback_id, vendor_name) VALUES($1,$2,$3,$4,$5,$6,(SELECT name FROM vendors WHERE id = $1))",
           [v.id, v.rating, v.comment, name, phone, ins.rows[0].id]);
       }
       res.json({ success: true });
@@ -96,8 +102,8 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
     try {
       const eventId = events.adminEventId(req);
       const subs = (await pool.query("SELECT * FROM event_feedback WHERE event_id = $1 ORDER BY id DESC", [eventId])).rows;
-      const vr = (await pool.query(`SELECT f.event_feedback_id, f.vendor_id, v.name AS vendor_name, f.rating, f.comment
-        FROM feedback f JOIN vendors v ON v.id = f.vendor_id JOIN event_feedback ef ON ef.id = f.event_feedback_id
+      const vr = (await pool.query(`SELECT f.event_feedback_id, f.vendor_id, COALESCE(v.name, f.vendor_name, 'Deleted stall') AS vendor_name, f.rating, f.comment
+        FROM feedback f LEFT JOIN vendors v ON v.id = f.vendor_id JOIN event_feedback ef ON ef.id = f.event_feedback_id
         WHERE f.vendor_id IS NOT NULL AND ef.event_id = $1 ORDER BY f.id`, [eventId])).rows;
       const byForm = {};
       vr.forEach(r => { (byForm[r.event_feedback_id] = byForm[r.event_feedback_id] || []).push(r); });
