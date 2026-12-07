@@ -49,9 +49,10 @@ const IMAGE_KINDS = ["banner", "partner"];
 function cleanHtml(value) {
   const html = sanitizeHtml(String(value || "").slice(0, 200000), {
     allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "h2", "h3", "h4", "ul", "ol", "li", "a", "blockquote", "span", "img"],
-    allowedAttributes: { a: ["href", "target", "rel"], img: ["src", "alt"], span: ["style"], p: ["class"], li: ["class"], h2: ["class"], h3: ["class"] },
+    // Text colour from the editor sits on <span>, or on <strong>/<em>/<u>/<s>/<a> when the text is also bold etc.
+    allowedAttributes: { a: ["href", "target", "rel", "style"], img: ["src", "alt"], span: ["style"], strong: ["style"], b: ["style"], em: ["style"], i: ["style"], u: ["style"], s: ["style"], p: ["class"], li: ["class"], h2: ["class"], h3: ["class"] },
     allowedClasses: { p: ["ql-align-center", "ql-align-right"], h2: ["ql-align-center"], h3: ["ql-align-center"], li: ["ql-indent-1", "ql-indent-2"] },
-    allowedStyles: { span: { color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/] } },
+    allowedStyles: { "*": { color: [/^#[0-9a-f]{3,6}$/i, /^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/] } },
     allowedSchemes: ["http", "https", "mailto", "tel"],
     allowedSchemesByTag: { img: ["https", "http"] },
     transformTags: { a: sanitizeHtml.simpleTransform("a", { target: "_blank", rel: "noopener" }) }
