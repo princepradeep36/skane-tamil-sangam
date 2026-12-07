@@ -28,7 +28,7 @@ const FEEDBACK_QUESTIONS = [
   { key: "appPay", label: "Registration payment", part: true },
   { key: "appFood", label: "Food ordering (Click2Eat)", part: true },
   { key: "appGame", label: "Clue Game", part: true },
-  { key: "sweets", label: "Rate the sweet boxes" },
+  { key: "sweets", label: "Rate the return gifts" },
   { key: "vendors", label: "Vendor feedback" },
   { key: "other", label: "Any other comments?" }
 ];
@@ -153,7 +153,7 @@ function createEvents(pool) {
 
   // One-time setup of Pongal 2027 (Pradeep, 2026-12-07): same time, venue, prices, contacts and Swish
   // partner (Prime Tone Productions) as Diwali 2026; lunch is included, so Click2Eat sells snacks only;
-  // no sweet boxes. It becomes the current event with registration and snack pre-orders open.
+  // no return gifts. It becomes the current event with registration and snack pre-orders open.
   // Runs once (remembered in site_settings), so editing or deleting it on the Events page sticks.
   async function seedPongal2027() {
     const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'seeded_pongal_2027'").catch(() => ({ rows: [] }));
@@ -301,7 +301,7 @@ function createEvents(pool) {
     v.menu_mode = MENU_MODES.includes(b.menuMode) ? b.menuMode : "BOTH";
     if (b.sweetsStartAt) {
       const t = new Date(b.sweetsStartAt);
-      if (isNaN(t)) return { error: "Please check the sweet box start time." };
+      if (isNaN(t)) return { error: "Please check the return gift start time." };
       v.sweets_start_at = t.toISOString();
     } else v.sweets_start_at = null;
     return { values: v };

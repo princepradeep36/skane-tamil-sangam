@@ -122,8 +122,8 @@ footer a{color:#ffd76a}
   </div>
 
   <div class="card" data-q="sweets">
-    <span class="q"><span class="qn">7</span>. <span class="qt">Rate the sweet boxes</span></span>
-    <div class="stars" data-key="sweets" role="radiogroup" aria-label="Rate the sweet boxes"></div>
+    <span class="q"><span class="qn">7</span>. <span class="qt">Rate the return gifts</span></span>
+    <div class="stars" data-key="sweets" role="radiogroup" aria-label="Rate the return gifts"></div>
     <div class="stars-label" id="lbl-sweets"></div>
     <textarea id="sweetsComment" class="mt" maxlength="2000" placeholder="Comment (optional)"></textarea>
   </div>
@@ -226,7 +226,7 @@ fetch(`${API}/event/feedback`, { cache: 'no-store' })
     $('closed').classList.remove('hidden');
   } else {
     QS = ev.feedbackQuestions || {};
-    if (!ev.sweetsEnabled && QS.sweets) QS.sweets.show = false; // no sweet boxes at this event
+    if (!ev.sweetsEnabled && QS.sweets) QS.sweets.show = false; // no return gifts at this event
     if (ev.feedbackIntroHtml) $('intro').innerHTML = ev.feedbackIntroHtml; // cleaned by the server when saved
     if (ev.feedbackThanksHtml) { $('thanksExtra').innerHTML = ev.feedbackThanksHtml; $('thanksExtra').classList.remove('hidden'); }
     document.querySelectorAll('[data-q]').forEach(el => {

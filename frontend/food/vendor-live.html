@@ -556,7 +556,7 @@ Only press OK if the money is in. The order then moves to Paid and the customer 
     }
     const currentVendorId = () => role === 'vendor' ? myId : vendorSelect.value;
 
-    // Scan the family's QR code (the same one used at the entrance and for sweet boxes), or type their
+    // Scan the family's QR code (the same one used at the entrance and for return gifts), or type their
     // reference number, to show only that family's orders at this stall.
     let family = null, scanner = null, scanBusy = false;
     function openScanner() {
@@ -565,7 +565,7 @@ Only press OK if the money is in. The order then moves to Paid and the customer 
       modal.className = 'scan-modal'; modal.id = 'scanModal';
       modal.innerHTML = `<div class="scan-box" role="dialog" aria-label="Scan family QR code">
           <h3>📷 Scan the family's QR code</h3>
-          <p>The same QR code they show at the entrance and for sweet boxes. Or type their reference number.</p>
+          <p>Scan the family QR code (the same one they use at the entrance), or type their reference number.</p>
           <div id="reader"></div>
           <form onsubmit="event.preventDefault(); findFamily(this.code.value)">
             <input name="code" placeholder="e.g. 1042" inputmode="numeric" autocomplete="off" autocapitalize="characters">

@@ -77,7 +77,7 @@ code { background: #f2f4f7; padding: 1px 5px; border-radius: 5px; }
       <label><input type="radio" name="scope" value="all"> <span><b>Everything</b>: registrations, food orders and feedback</span></label>
     </div>
     <ul>
-      <li data-part="orders">all registrations, with their payment screenshots, check-ins, sweet box records and sent email/WhatsApp log</li>
+      <li data-part="orders">all registrations, with their payment screenshots, check-ins, return gift records and sent email/WhatsApp log</li>
       <li data-part="orders">all Click2Eat food orders and their items (and guests' names/phones that have no other orders)</li>
       <li data-part="feedback">all feedback form answers and their vendor ratings</li>
     </ul>
@@ -152,7 +152,7 @@ function buildWorkbook(d) {
     'Assigned Swish': x.swish_number || '', 'Volunteer': x.volunteer_interest ? 'Yes' : 'No', 'Cultural': x.cultural_interest ? 'Yes' : 'No',
     'Activity': x.cultural_interest ? (activity[x.cultural_activity_type] || x.cultural_activity_type || '') : '', 'Comments': x.comments || '',
     'Photo Consent': x.photo_consent ? 'Yes' : 'No', 'Checked In': when(x.checked_in_at) || 'No', 'Checked In By': x.checked_in_by || '',
-    'Sweet Boxes Collected': x.sweets_collected_at ? `${x.sweets_boxes} at ${when(x.sweets_collected_at)}` : 'No', 'Sweet Boxes Given By': x.sweets_collected_by || '',
+    'Return Gifts Collected': x.sweets_collected_at ? `${x.sweets_boxes} at ${when(x.sweets_collected_at)}` : 'No', 'Return Gifts Given By': x.sweets_collected_by || '',
     'Status': x.registration_status || 'ACTIVE', 'Cancelled': when(x.cancelled_at), 'Registered': when(x.created_at)
   }));
   const orders = d.orders.map(o => ({
@@ -172,7 +172,7 @@ function buildWorkbook(d) {
     'Unforeseen problems?': yesNo(f.had_problems), 'How could we prepare better?': f.problems_prepare || '', 'What would you do differently next time?': f.differently || '',
     'App: Registration (1-5)': f.app_reg_rating || '', 'App: Registration payment (1-5)': f.app_pay_rating || '', 'App: Food ordering (1-5)': f.app_food_rating || '', 'App: Game (1-5)': f.app_game_rating || '',
     'Website/app comment': f.app_comment || '', 'Food stalls & Click2Eat (1-5)': f.food_rating || '', 'Food stalls comment': f.food_comment || '',
-    'Sweet boxes (1-5)': f.sweets_rating || '', 'Sweet boxes comment': f.sweets_comment || '',
+    'Return gifts (1-5)': f.sweets_rating || '', 'Return gifts comment': f.sweets_comment || '',
     'Vendor ratings': (byForm[f.id] || []).map(v => `${v.vendor_name}: ${v.rating}/5${v.comment ? ` (${v.comment})` : ''}`).join('; '),
     'Any other comments?': f.other_comments || ''
   }));

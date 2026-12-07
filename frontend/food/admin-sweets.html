@@ -80,7 +80,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ari
 
   <div class="modes" role="tablist">
     <button type="button" data-mode="checkin" role="tab">🎟️ Entrance check-in</button>
-    <button type="button" data-mode="sweets" class="sweets" role="tab">🎁 Sweet boxes</button>
+    <button type="button" data-mode="sweets" class="sweets" role="tab">🎁 Return gifts</button>
   </div>
 
   <div class="stats">
@@ -121,15 +121,15 @@ const IS_ADMIN = hasAccess('scan_override');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = d => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-const plural = n => `${n} box${n === 1 ? '' : 'es'}`;
+const plural = n => `${n} return gift${n === 1 ? '' : 's'}`;
 const openText = d => new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-// The same family QR code is scanned twice: at the entrance (check-in) and at the sweets counter.
+// The same family QR code is scanned twice: at the entrance (check-in) and at the return gift counter.
 // Each scanning phone stays in the mode it was last set to.
 // A staff account may have only one of the two scanner functions: then only that tab is shown.
 let mode = new URLSearchParams(location.search).get('mode');
 if (!['checkin', 'sweets'].includes(mode)) { try { mode = localStorage.getItem('qrScannerMode'); } catch (e) {} }
-let sweetsOn = true; // Admin → Events → "Sweet boxes" for the current event
+let sweetsOn = true; // Admin → Events → "Return gifts" for the current event
 function applyAllowedModes() {
   const allowed = ['checkin', 'sweets'].filter(hasAccess).filter(m => m !== 'sweets' || sweetsOn);
   document.querySelectorAll('.modes button').forEach(b => { b.hidden = !allowed.includes(b.dataset.mode); });
@@ -137,7 +137,7 @@ function applyAllowedModes() {
   if (!allowed.includes(mode)) mode = allowed[0] || 'checkin';
 }
 applyAllowedModes();
-// Events without sweet boxes (e.g. Pongal 2027) show only the entrance check-in.
+// Events without return gifts (e.g. Pongal 2027) show only the entrance check-in.
 fetch('/food-api/event/current', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(ev => {
   if (ev && ev.sweetsEnabled === false) { sweetsOn = false; applyAllowedModes(); setMode(mode); }
 }).catch(() => {});
@@ -152,11 +152,11 @@ function setMode(m) {
   try { localStorage.setItem('qrScannerMode', m); } catch (e) {}
   document.querySelectorAll('.modes button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
   $('pageTitle').textContent = document.querySelector('.modes').hidden
-    ? (m === 'checkin' ? '🎟️ Entrance check-in' : '🎁 Sweet boxes')
+    ? (m === 'checkin' ? '🎟️ Entrance check-in' : '🎁 Return gifts')
     : '🎟️ QR Scanner';
   $('modeHint').textContent = m === 'checkin'
     ? 'Entrance: scan the family’s QR code to check in their registration and see how many adults and kids are registered.'
-    : 'Sweets counter: scan the same QR code to give one sweet box per adult, once. Families should check in at the entrance first.';
+    : 'Return gift counter: scan the same QR code to give one return gift per adult, once. Families should check in at the entrance first.';
   if (!$('result').hidden) scanNext();
   loadSummary();
 }
@@ -174,7 +174,7 @@ async function loadSummary() {
       $('sA').textContent = `${s.collected_boxes} / ${s.boxes}`; $('sAl').textContent = 'boxes given';
       $('sB').textContent = `${s.collected_families} / ${s.families}`; $('sBl').textContent = 'families collected';
       $('closedNote').hidden = s.open;
-      if (!s.open) $('closedNote').textContent = `🕒 Sweet boxes open on ${openText(s.opensAt)}. Before that, every scan asks you to confirm "Give anyway".`;
+      if (!s.open) $('closedNote').textContent = `🕒 Return gifts open on ${openText(s.opensAt)}. Before that, every scan asks you to confirm "Give anyway".`;
     }
   } catch (e) {}
 }
@@ -229,7 +229,7 @@ function showCheckin(d) {
   if (d.result === 'CHECKED_IN') {
     if (navigator.vibrate) navigator.vibrate(200);
     showResult('give', `✅ Checked in${whoLine(d)}${peopleGrid(d)}${payChip(d)}
-      <div class="sub">Sweet boxes: ${plural(d.boxes)} at the sweets counter.</div>${nextBtn}`);
+      <div class="sub">Return gifts: ${plural(d.boxes)} at the return gift counter.</div>${nextBtn}`);
     loadSummary();
   } else if (d.result === 'ALREADY_CHECKED_IN') {
     if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
@@ -243,9 +243,9 @@ function showCheckin(d) {
   }
 }
 
-// Reasons to stop before giving sweet boxes; the admin can still give them with "Give anyway".
+// Reasons to stop before giving return gifts; the admin can still give them with "Give anyway".
 const WARNINGS = {
-  NOT_OPEN: d => `Sweet boxes open on ${esc(openText(d.opensAt))}.`,
+  NOT_OPEN: d => `Return gifts open on ${esc(openText(d.opensAt))}.`,
   NOT_CHECKED_IN: () => 'Not checked in at the entrance yet.',
   NOT_PAID: d => `Registration not paid${d.amountDue ? ` (${d.amountDue} kr due)` : ''}.`
 };
@@ -260,16 +260,16 @@ function showSweets(d, code) {
     if (navigator.vibrate) navigator.vibrate([150, 80, 150, 80, 150]);
     showResult('used', `⛔ Already collected<div class="big">Don't give</div>${whoLine(d)}
       <div class="sub">${plural(d.collected.boxes)} collected on ${esc(when(d.collected.at))}${d.collected.by ? ` by ${esc(d.collected.by)}` : ''}</div>
-      ${nextBtn}${IS_ADMIN ? `<button class="btn unuse" onclick="markUnused(${d.id})">Mark the sweet boxes as not collected</button>` : ''}`);
+      ${nextBtn}${IS_ADMIN ? `<button class="btn unuse" onclick="markUnused(${d.id})">Mark the return gifts as not collected</button>` : ''}`);
   } else if (WARNINGS[d.result]) {
     showResult('warn', `${WARNING_TITLES[d.result]}<div class="big">${plural(d.boxes)}</div>${whoLine(d)}
       <ul>${(d.warnings || [d.result]).map(w => `<li>${WARNINGS[w](d)}</li>`).join('')}</ul>
       ${IS_ADMIN
         ? `<div class="sub">Give the boxes now only if you have decided to.</div><button class="btn force" id="forceBtn">Give ${plural(d.boxes)} anyway</button>`
-        : '<div class="ask">Don’t give the boxes yet. If they should get them anyway, ask an admin to scan this QR code.</div>'}${nextBtn}`);
+        : '<div class="ask">Don’t give the gifts yet. If they should get them anyway, ask an admin to scan this QR code.</div>'}${nextBtn}`);
     if (IS_ADMIN) $('forceBtn').onclick = () => check(code, true);
   } else if (d.result === 'NO_ADULTS') {
-    showResult('bad', `No sweet boxes<div class="big">0 adults</div>${whoLine(d)}<div class="sub">This registration has no adults, so there are no boxes to give.</div>${nextBtn}`);
+    showResult('bad', `No return gifts<div class="big">0 adults</div>${whoLine(d)}<div class="sub">This registration has no adults, so there are no gifts to give.</div>${nextBtn}`);
   } else if (d.result === 'CANCELLED') {
     showResult('bad', `⛔ Registration cancelled<div class="big">Don't give</div>${whoLine(d)}${nextBtn}`);
   } else {
@@ -287,7 +287,7 @@ async function undoCheckin(id) {
 }
 
 async function markUnused(id) {
-  if (!confirm(`Mark the sweet boxes for registration ${esc(lastRef || '#' + id)} as not collected? The family can then collect their boxes again.`)) return;
+  if (!confirm(`Mark the return gifts for registration ${esc(lastRef || '#' + id)} as not collected? The family can then collect their gifts again.`)) return;
   const r = await authFetch(`${API}/admin/sweets/${id}`, { method: 'DELETE' });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return alert(d.error || 'Could not change it.');

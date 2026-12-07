@@ -1,14 +1,14 @@
 // Staff accounts with chosen access. Full admins (role "admin") can do everything; a "staff" account
 // can only use the admin areas ticked for it. The ticks are read from the database on every request,
 // so changing or removing an account takes effect straight away. Older "scanner" logins, and the
-// older "scan" tick, count as both scanner functions (entrance check-in and sweet boxes).
+// older "scan" tick, count as both scanner functions (entrance check-in and return gifts).
 
 const PERMISSIONS = {
   registrations: "Event registrations & summary",
   swish: "Event Swish accounts",
   messages: "Event messages (email & WhatsApp)",
   checkin: "QR scanner: entrance check-in",
-  sweets: "QR scanner: sweet boxes",
+  sweets: "QR scanner: return gifts",
   scan_override: "QR scanner: “Give anyway” & undo",
   games: "Stage games (Quiz & Clue)",
   food: "Food: orders, vendors, menus, live dashboard, sales",

@@ -539,7 +539,7 @@
             if (!pass) { pass = document.createElement('div'); pass.id = 'entryPass'; status.insertAdjacentElement('afterend', pass); }
             const url = new URL(registration.pass_url, location.origin).href;
             pass.className = 'entry-pass';
-            pass.innerHTML = `<strong>🎟️ Your QR code</strong><span>Show this at the entrance to check in.</span><div id="entryPassQr"></div><a class="btn btn-primary" href="${url.replace(/"/g, '&quot;')}">Open my QR code</a>`;
+            pass.innerHTML = `<strong>🎟️ Your QR code</strong><span>One QR code for everything: show it at the entrance to check in, at the stalls to collect your pre-ordered ${{FOOD:'food',SNACKS:'snacks'}[EVENT && EVENT.menuMode] || 'food and snacks'}${EVENT && EVENT.sweetsEnabled ? ', and to collect your return gifts' : ''}.</span><div id="entryPassQr"></div><a class="btn btn-primary" href="${url.replace(/"/g, '&quot;')}">Open my QR code</a>`;
             if (typeof QRCode !== 'undefined') new QRCode(document.getElementById('entryPassQr'), { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
         }
         function showSavedPayment(registration) {

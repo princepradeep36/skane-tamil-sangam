@@ -1,11 +1,11 @@
 // One QR code per registration (a link to sweets.html with a signed pass code), used twice:
 //  1. Check-in at the entrance: an admin scans it and sees the registered adults and kids; the
 //     registration is marked as checked in.
-//  2. Sweet boxes: one box per adult. The pass is marked as used once the boxes are given. Before
+//  2. Return gifts: one box per adult. The pass is marked as used once the boxes are given. Before
 //     that, the family should have checked in (and paid, and the counter should be open); an admin
 //     can still give the boxes after confirming. Only an admin can mark either step as not done again.
 // Who may do what comes from staff accounts (staff.js): "checkin" for the entrance, "sweets" for the
-// sweets counter, "scan_override" to give boxes anyway and to undo a scan; full admins can do everything.
+// return gift counter, "scan_override" to give boxes anyway and to undo a scan; full admins can do everything.
 // Scans only work for registrations of the current event (Events page).
 const { registrationIdFromRef } = require("./refs");
 const { passReady, bookingUrl, sweetsPassCode, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen } = require("./booking-link");
@@ -68,7 +68,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
         firstName: r.first_name,
         cancelled: r.registration_status === "CANCELLED",
         startsAt: sweetsStartAt(ev), open: sweetsOpen(ev), sweetsEnabled: !!ev?.sweets_enabled,
-        event: ev ? { name: ev.name, shortName: ev.short_name, emoji: ev.emoji, whenText: events.whenText(ev) } : null,
+        event: ev ? { name: ev.name, shortName: ev.short_name, emoji: ev.emoji, whenText: events.whenText(ev), foodOpen: !!ev.food_open, menuMode: ev.menu_mode || "BOTH" } : null,
         pastEvent: notThisEvent(r)
       });
     } catch (err) { res.status(500).json({ error: err.message }); }
@@ -100,7 +100,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
     } catch (err) { res.status(500).json({ error: err.message }); }
   });
 
-  // Sweet boxes: gives boxes (and marks the pass used) only once per registration. If the counter is
+  // Return gifts: gives boxes (and marks the pass used) only once per registration. If the counter is
   // not open yet, the family has not checked in, or the registration is unpaid, the details are shown
   // first and the pass is only marked when the admin confirms with force.
   app.post("/admin/sweets/scan", requirePerm("sweets"), async (req, res) => {

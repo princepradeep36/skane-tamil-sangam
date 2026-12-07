@@ -2,7 +2,7 @@
 // list, plus phone push notifications (Web Push) for members who allow them in the installed app.
 //
 // A notification is written when something happens to a member's registration or food order:
-// registered, payment received/confirmed, checked in, sweet boxes collected, food order placed, paid,
+// registered, payment received/confirmed, checked in, return gifts collected, food order placed, paid,
 // delivered, and when admins send a group email (payment open, reminder, custom). Admins can also send
 // an announcement to everyone (Admin → Event Messages → App notification).
 //
@@ -103,7 +103,7 @@ module.exports = function createNotifications({ pool, events, normalizePhone, bo
     REGISTERED: r => ({ icon: "🎟️", title: `You're registered for ${shortName(r.event_id)}`,
       body: `${refText(r)}${people(r)}. ${Number(r.total_amount) > Number(r.paid_amount || 0) ? `Amount to pay: ${kr(Number(r.total_amount) - Number(r.paid_amount || 0))}.` : ""}`.trim(), link: bookingUrl(r) }),
     PAYMENT_RECEIVED: r => ({ icon: "💳", title: "Payment received – thank you!",
-      body: `${refText(r)}Your ${shortName(r.event_id)} registration is complete. Show your QR code at the entrance.`, link: sweetsPassUrl(r) }),
+      body: `${refText(r)}Your ${shortName(r.event_id)} registration is complete. Your QR code is for check-in, collecting food orders and return gifts.`, link: sweetsPassUrl(r) }),
     PAYMENT_CONFIRMED: r => ({ icon: "✅", title: "Payment confirmed",
       body: `${refText(r)}Your ${shortName(r.event_id)} registration is paid. See you there!`, link: sweetsPassUrl(r) }),
     PAYMENT_PENDING: r => ({ icon: "⏳", title: "Payment still pending",
@@ -112,8 +112,8 @@ module.exports = function createNotifications({ pool, events, normalizePhone, bo
       body: `${refText(r)}Your ${shortName(r.event_id)} registration was cancelled. Contact us if this is a mistake.`, link: "/contact.html" }),
     CHECKED_IN: r => ({ icon: "👋", title: `Welcome to ${shortName(r.event_id)}!`,
       body: `${refText(r)}You're checked in. Enjoy the event!`, link: "/app.html" }),
-    SWEETS: r => ({ icon: "🍬", title: "Sweet boxes collected",
-      body: `${refText(r)}Your sweet boxes have been handed over. Enjoy!`, link: "/app.html" }),
+    SWEETS: r => ({ icon: "🎁", title: "Return gifts collected",
+      body: `${refText(r)}Your return gifts have been handed over. Enjoy!`, link: "/app.html" }),
     PAYMENT_OPEN: r => ({ icon: "💳", title: `Payment is now open – ${shortName(r.event_id)}`,
       body: `${refText(r)}Please pay your registration fee by Swish.`, link: bookingUrl(r) }),
     PAYMENT_REMINDER: r => ({ icon: "⏰", title: "Reminder: payment pending",

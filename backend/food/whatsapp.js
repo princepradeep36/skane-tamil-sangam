@@ -53,8 +53,8 @@ const ALREADY_PAID_NOTE = "💡 *Already paid?* Then you can ignore this message
 const MESSAGES = {
   PAYMENT_OPEN: r => message(r, `Payment for ${short(r)} is now open.`),
   PAYMENT_REMINDER: r => message(r, "Just a gentle reminder that your registration payment is still pending.", ALREADY_PAID_NOTE),
-  // Welcome message with the family's personal QR code, used at the entrance (check-in) and at the
-  // sweets counter (one box per adult).
+  // Welcome message with the family's personal QR code: entrance check-in, collecting Click2Eat
+  // pre-orders at the stalls, and the return gift counter (one gift per adult) when the event has gifts.
   SWEETS_PASS: r => {
     const adults = Number(r.adults_count) || 0, kids612 = Number(r.kids_6_12_count) || 0, kidsUnder6 = Number(r.kids_below_6_count) || 0;
     const payment = paymentBlock(r);
@@ -77,12 +77,13 @@ Kids 6–12: ${kids612}
 Kids under 6: ${kidsUnder6}
 Total: ${adults + kids612 + kidsUnder6} people
 
-${sweets ? `Please use this *one QR code* twice:
-1️⃣ *At the entrance:* show it to check in your registration.
-2️⃣ *At the sweets counter:* show it again to collect *${adults} sweet box${adults === 1 ? "" : "es"}* (one for each adult).
-⚠️ Entrance check-in is mandatory. If you skip it, your QR code will not work at the sweets counter.${start ? `
+Please use this *one QR code* for everything:
+1️⃣ *Registration:* show it at the entrance to check in.
+2️⃣ *Collecting ${({ FOOD: "food", SNACKS: "snacks" })[e.menu_mode] || "food and snacks"}:* show it at the stall to collect what you pre-ordered on Click2Eat.${sweets ? `
+3️⃣ *Return gifts:* show it at the return gift counter to collect *${adults} return gift${adults === 1 ? "" : "s"}* (one for each adult).
+⚠️ Entrance check-in is mandatory. If you skip it, your QR code will not work at the return gift counter.${start ? `
 
-🕒 *Sweet box distribution starts at ${start.time}* on ${start.day}. Until then the QR code won't work for sweets.` : ""}` : `Please show this QR code *at the entrance* to check in your registration.`}${payment ? `
+🕒 *Return gifts are handed out from ${start.time}* on ${start.day}. Until then the QR code won't work for return gifts.` : ""}` : ""}${payment ? `
 
 ${payment}` : ""}${contacts ? `
 

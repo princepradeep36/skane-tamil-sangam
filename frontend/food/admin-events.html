@@ -191,12 +191,12 @@
     </fieldset>
 
     <fieldset>
-      <legend>QR code, sweet boxes &amp; WhatsApp</legend>
+      <legend>QR code, return gifts &amp; WhatsApp</legend>
       <div class="switches">
-        <div class="sw"><div><b>Sweet boxes (one per adult)</b><span>Turn off if this event has no sweet boxes: the QR code is then only for entrance check-in.</span></div><label class="switch"><input type="checkbox" id="sweetsEnabled"><span class="slider"></span></label></div>
+        <div class="sw"><div><b>Return gifts (one per adult)</b><span>Turn off if this event has no return gifts: the QR code is then used for entrance check-in and collecting food orders.</span></div><label class="switch"><input type="checkbox" id="sweetsEnabled"><span class="slider"></span></label></div>
       </div>
       <div class="grid" style="margin-top:14px">
-        <div class="f"><label class="t" for="sweetsStartAt">Sweet boxes from (Swedish time)</label><input type="datetime-local" id="sweetsStartAt"><span class="hint">The counter opens 15 minutes earlier. Leave empty to allow it any time.</span></div>
+        <div class="f"><label class="t" for="sweetsStartAt">Return gifts from (Swedish time)</label><input type="datetime-local" id="sweetsStartAt"><span class="hint">The counter opens 15 minutes earlier. Leave empty to allow it any time.</span></div>
         <div class="f"><label class="t" for="contactsText">Contact people in the WhatsApp welcome message</label><textarea id="contactsText" rows="3" maxlength="1000" placeholder="Ajish: 0722199316&#10;Pradeep: 0725283137"></textarea></div>
       </div>
     </fieldset>
@@ -217,7 +217,7 @@
       </div>
       <div class="f wide" style="margin-top:14px">
         <label class="t">Questions</label>
-        <span class="hint">Switch off the questions this event doesn't need and change the wording if you like. <b>{event}</b> becomes the short name (e.g. “Pongal 2027”). An empty box goes back to the standard wording. The sweet box question only shows when the event has sweet boxes.</span>
+        <span class="hint">Switch off the questions this event doesn't need and change the wording if you like. <b>{event}</b> becomes the short name (e.g. “Pongal 2027”). An empty box goes back to the standard wording. The return gift question only shows when the event has return gifts.</span>
         <div class="fbq" id="fbq"></div>
       </div>
       <p class="hint" style="margin:8px 0 0">The feedback page always shows the current event's form.</p>
@@ -309,7 +309,7 @@ const FBQ = [
   { key: 'appPay', label: 'Registration payment', part: true },
   { key: 'appFood', label: 'Food ordering (Click2Eat)', part: true },
   { key: 'appGame', label: 'Clue Game', part: true },
-  { key: 'sweets', label: 'Rate the sweet boxes' },
+  { key: 'sweets', label: 'Rate the return gifts' },
   { key: 'vendors', label: 'Vendor feedback' },
   { key: 'other', label: 'Any other comments?' }
 ];
