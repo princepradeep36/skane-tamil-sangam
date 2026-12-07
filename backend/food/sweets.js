@@ -10,7 +10,7 @@
 const { registrationIdFromRef } = require("./refs");
 const { sweetsPassCode, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen } = require("./booking-link");
 
-module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, events }) {
+module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, events, notify }) {
   const notThisEvent = r => r.event_id !== events.currentEventId();
   const otherEventError = r => `This QR code is for ${events.get(r.event_id)?.short_name || "an earlier event"}, not ${events.current()?.short_name || "this event"}.`;
   async function ensureSweetsTable() {
@@ -83,6 +83,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
         ON CONFLICT (registration_id) DO NOTHING RETURNING registration_id`, [r.id, adminName(req)]);
       // No row back means another scanner checked them in at the same moment.
       res.json({ result: saved.rows.length ? "CHECKED_IN" : "ALREADY_CHECKED_IN", ...family(await registrationWithCollection(r.id)) });
+      if (saved.rows.length && notify) notify.forRegistration(r.id, "CHECKED_IN");
     } catch (err) { res.status(500).json({ error: err.message }); }
   });
 
@@ -119,6 +120,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
       const now = family(await registrationWithCollection(r.id));
       if (!saved.rows.length) return res.json({ result: "ALREADY_USED", ...now }); // scanned twice at the same moment
       res.json({ result: "GIVE", ...now });
+      if (notify) notify.forRegistration(r.id, "SWEETS");
     } catch (err) { res.status(500).json({ error: err.message }); }
   });
 

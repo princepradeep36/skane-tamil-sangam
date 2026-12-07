@@ -196,6 +196,44 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom)) !important}
         });
     }
 
-    function startShell() { tabBar(); guardGame(); }
+    /* ---------- Back button inside the installed app ---------- */
+    // The installed app has no browser toolbar, and iPhone has no Back button, so every page other than
+    // the app home gets one: inside the website's top bar where there is one, otherwise a round button
+    // at the top left. It goes back to the previous page, or to the app home if the page was opened directly.
+    function backButton() {
+        if (!isStandalone() || path === '/app.html' || NO_TABS.test(path) || document.getElementById('sts-back')) return;
+        const st = document.createElement('style');
+        st.textContent = `
+.sts-back{display:inline-flex;align-items:center;justify-content:center;gap:2px;border:0;cursor:pointer;font:700 1rem/1 "League Spartan",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+.sts-back .a{font-size:1.6rem;line-height:.8;margin-top:-2px}
+.navbar .sts-back{flex:none;height:40px;padding:0 12px 0 8px;margin-right:6px;border-radius:999px;background:#e6f0ff;color:#0056b3}
+.navbar .nav-container{gap:6px}
+.navbar .nav-brand{margin-right:auto;min-width:0}
+.sts-back.float{position:fixed;z-index:1001;top:calc(10px + env(safe-area-inset-top));left:10px;height:40px;padding:0 12px 0 8px;border-radius:999px;background:rgba(255,255,255,.95);color:#0056b3;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.sts-back:active{transform:scale(.95)}`;
+        document.head.appendChild(st);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'sts-back';
+        btn.className = 'sts-back';
+        btn.setAttribute('aria-label', 'Back');
+        btn.innerHTML = '<span class="a">‹</span>Back';
+        btn.addEventListener('click', () => {
+            let sameSite = false;
+            try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) { }
+            if (sameSite && history.length > 1) history.back(); else location.href = '/app.html';
+        });
+        // A page header that already has its own "← Home"-style link: that link becomes the Back button.
+        const own = [...document.querySelectorAll('header a')].find(a => /^\s*(←|‹|⬅)/.test(a.textContent));
+        const bar = document.querySelector('.navbar .nav-container') || document.querySelector('.navbar');
+        if (own && !bar) {
+            own.id = 'sts-back';
+            own.textContent = '‹ Back';
+            own.addEventListener('click', e => { e.preventDefault(); btn.click(); });
+        } else if (bar) bar.insertBefore(btn, bar.firstChild);
+        else { btn.classList.add('float'); document.body.appendChild(btn); }
+    }
+
+    function startShell() { tabBar(); guardGame(); backButton(); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startShell); else startShell();
 })();

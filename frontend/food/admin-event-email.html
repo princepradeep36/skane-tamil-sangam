@@ -143,6 +143,17 @@ th{background:#f8fafc}
   </div>
 
   <div class="card">
+    <h2>📲 App notification to everyone</h2>
+    <p class="hint" style="margin-top:0">Shows under the 🔔 bell in the My Sangam app for every logged-in member, and pops up on phones that turned on notifications (<span id="pushPhones">…</span>). Payment, registration and food order updates are sent to each family automatically.</p>
+    <div class="field"><label for="annTitle">Title</label><input type="text" id="annTitle" maxlength="120" placeholder="e.g. Kolam competition starts at 2 PM"></div>
+    <div class="field"><label for="annBody">Message (optional)</label><textarea id="annBody" maxlength="500" style="min-height:80px" placeholder="e.g. Join us on the main stage. Prizes for kids and adults!"></textarea></div>
+    <div class="field"><label for="annLink">Opens when tapped (optional)</label><input type="text" id="annLink" maxlength="300" placeholder="/events.html (leave empty for the app home)"></div>
+    <div class="actions"><button class="send" id="annSend">Send notification</button></div>
+    <div class="progress" id="annResult"></div>
+    <div class="table-scroll"><table><thead><tr><th>When</th><th>Notification</th><th></th></tr></thead><tbody id="annLog"><tr><td colspan="3">Loading…</td></tr></tbody></table></div>
+  </div>
+
+  <div class="card">
     <h2>Send a group email</h2>
     <div class="row">
       <div class="field">
@@ -216,6 +227,40 @@ async function loadStatus() {
       : `Email sending is not set up yet, so nothing is sent. Every email is listed below as SKIPPED.<br>To turn it on, add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> for the food backend on the server.`;
   } catch (e) { $('status').textContent = 'Could not check the email setup.'; }
 }
+
+async function loadAnnouncements() {
+  try {
+    const r = await authFetch(`${API}/admin/notifications`, { cache: 'no-store' });
+    const d = await r.json();
+    $('pushPhones').textContent = `${d.pushPhones} phone${d.pushPhones === 1 ? '' : 's'} right now`;
+    $('annLog').innerHTML = d.announcements.length ? d.announcements.map(a => `<tr><td>${esc(new Date(a.created_at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }))}</td>
+      <td><b>${esc(a.title)}</b>${a.body ? `<br><span class="hint">${esc(a.body)}</span>` : ''}</td>
+      <td><button class="ghost" data-del="${a.id}" title="Remove from the app">Remove</button></td></tr>`).join('')
+      : '<tr><td colspan="3">No notifications sent yet.</td></tr>';
+    $('annLog').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Remove this notification from everyone\'s app? (Phones that already showed it keep it.)')) return;
+      await authFetch(`${API}/admin/notifications/${b.dataset.del}`, { method: 'DELETE' });
+      loadAnnouncements();
+    });
+  } catch (e) { $('annLog').innerHTML = '<tr><td colspan="3">Could not load.</td></tr>'; }
+}
+$('annSend').addEventListener('click', async () => {
+  const title = $('annTitle').value.trim();
+  if (!title) { $('annResult').textContent = 'Please write a title.'; return; }
+  if (!confirm(`Send "${title}" to every member's app now?`)) return;
+  $('annSend').disabled = true;
+  try {
+    const r = await authFetch(`${API}/admin/notifications`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, body: $('annBody').value, link: $('annLink').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not send.');
+    $('annResult').textContent = '✓ Sent.';
+    $('annTitle').value = ''; $('annBody').value = ''; $('annLink').value = '';
+    loadAnnouncements();
+  } catch (e) { $('annResult').textContent = e.message; }
+  $('annSend').disabled = false;
+});
+loadAnnouncements();
 
 function formBody() {
   return {

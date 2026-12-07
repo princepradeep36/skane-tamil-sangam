@@ -18,12 +18,14 @@ const registerEventData = require("./event-data");
 const registerStaff = require("./staff");
 const createEvents = require("./events");
 const { ensureRefs, nextOrderCode, registrationIdFromRef } = require("./refs");
+const createNotifications = require("./notifications");
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error("JWT_SECRET environment variable is required");
 
 const app = express();
 const events = createEvents(pool);
+const notify = createNotifications({ pool, events, normalizePhone: v => normalizeInternationalPhone(v), bookingUrl, sweetsPassUrl });
 
 app.use(cors({
   origin: "*",
@@ -517,6 +519,7 @@ app.post("/order", requireFoodOrderingOpen, async (req, res) => {
     }
   }
   res.json({ success: true, orders: placed });
+  for (const o of placed) await notify.forOrder(o.id, "ORDER_PLACED");
 });
 
 app.get("/orders/:phone", async (req, res) => {
@@ -636,6 +639,7 @@ app.put("/order/:id/pay", async (req, res) => {
     );
     if (result.rows.length === 0) return res.status(404).send("Order not found");
     res.json({ success: true, order: result.rows[0] });
+    notify.forOrder(result.rows[0].id, "ORDER_PAID");
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -701,6 +705,7 @@ app.put("/vendor/order/:id/mark-paid", requireVendor, async (req, res) => {
     const result = await pool.query(query + " RETURNING id", params);
     if (!result.rows.length) return res.status(404).json({ error: "Order not found, or it's already paid." });
     res.json({ success: true });
+    notify.forOrder(result.rows[0].id, "ORDER_PAID");
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -748,6 +753,7 @@ app.put("/order/:id/delivery", requireVendor, async (req, res) => {
     await refreshDeliveryStatus(req.params.id);
     const o = await pool.query("SELECT delivery_status, food_delivery, snacks_delivery FROM orders WHERE id = $1", [req.params.id]);
     res.json({ success: true, ...o.rows[0] });
+    notify.forOrder(req.params.id, "ORDER_DELIVERED");
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -769,6 +775,7 @@ app.put("/vendor/order-item/:id/delivered", requireVendor, async (req, res) => {
     await refreshDeliveryStatus(item.order_id);
     const o = await pool.query("SELECT delivery_status, food_delivery, snacks_delivery FROM orders WHERE id = $1", [item.order_id]);
     res.json({ success: true, ...o.rows[0] });
+    notify.forOrder(item.order_id, "ORDER_DELIVERED");
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -946,6 +953,7 @@ app.post("/event/register", requireEventRegistrationOpen, async (req, res) => {
       const saved = await registrationWithSwish(client, revived.rows[0].id);
       await client.query('COMMIT');
       res.status(201).json(saved);
+      notify.forRegistration(saved.id, 'REGISTERED');
       if (wa.confirmationsOn()) wa.sendTemplate(saved, 'REGISTRATION');
       return mailer.sendToRegistration(saved, 'REGISTRATION');
     }
@@ -960,6 +968,7 @@ app.post("/event/register", requireEventRegistrationOpen, async (req, res) => {
     const saved = await registrationWithSwish(client, result.rows[0].id);
     await client.query('COMMIT');
     res.status(201).json(saved);
+    notify.forRegistration(saved.id, 'REGISTERED');
     mailer.sendToRegistration(saved, 'REGISTRATION');
     if (wa.confirmationsOn()) wa.sendTemplate(saved, 'REGISTRATION');
   } catch (err) {
@@ -1102,6 +1111,7 @@ app.put("/event/registration/:id/pay", express.raw({ type: 'image/*', limit: '5m
     const saved = await registrationWithSwish(client, result.rows[0].id);
     await client.query('COMMIT');
     res.json({ success: true, registration: saved });
+    notify.forRegistration(saved.id, 'PAYMENT_RECEIVED');
     mailer.sendToRegistration(saved, 'PAYMENT_RECEIVED');
     if (wa.confirmationsOn()) wa.sendTemplate(saved, 'PAYMENT_RECEIVED');
   } catch (err) {
@@ -1129,6 +1139,7 @@ app.delete("/admin/event-registration/:id", requirePerm("registrations"), async 
       RETURNING id,payment_status,total_amount`, [req.params.id]);
     if (!result.rows.length) return res.status(404).json({ error: "Registration not found or already cancelled" });
     res.json({ success: true, registration_status: 'CANCELLED' });
+    notify.forRegistration(result.rows[0].id, 'CANCELLED');
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -1167,11 +1178,13 @@ app.put("/admin/event-registration/:id/payment", requirePerm("registrations"), a
   const { status } = req.body;
   if (!['PENDING','PAID'].includes(status)) return res.status(400).json({ error: "Invalid payment status" });
   try {
+    const before = await pool.query("SELECT payment_status FROM event_registrations WHERE id=$1", [req.params.id]);
     const result = await pool.query(`UPDATE event_registrations SET payment_status=$1::text,
       paid_amount=CASE WHEN $1::text='PAID' THEN total_amount ELSE 0 END,updated_at=CURRENT_TIMESTAMP
       WHERE id=$2 AND registration_status <> 'CANCELLED' RETURNING *`, [status, req.params.id]);
     if (!result.rows.length) return res.status(404).json({ error: "Registration not found" });
     res.json(result.rows[0]);
+    if (before.rows[0] && before.rows[0].payment_status !== status) notify.forRegistration(result.rows[0].id, status === 'PAID' ? 'PAYMENT_CONFIRMED' : 'PAYMENT_PENDING');
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -1233,6 +1246,10 @@ app.post("/admin/email/send", requirePerm("messages"), async (req, res) => {
     emailBatches.set(batchId, batch);
     res.json({ batchId, total: batch.total });
     // Send one at a time with a short pause so the mail provider does not throttle us.
+    // The same message also lands in each member's app (bell + push).
+    for (const r of recipients) await notify.forRegistration(r.id, g.kind, g.kind === 'CUSTOM'
+      ? { title: g.custom.subject.replace(/\{first_name\}/g, r.first_name).replace(/\{(reference|registration_id)\}/g, String(r.ref_code || r.id)).replace(/\{amount_due\}/g, String(r.amount_due)).slice(0, 200),
+          body: g.custom.body.replace(/\{first_name\}/g, r.first_name).replace(/\{(reference|registration_id)\}/g, String(r.ref_code || r.id)).replace(/\{amount_due\}/g, String(r.amount_due)).slice(0, 1000) } : undefined);
     for (const [i, r] of recipients.entries()) {
       (await mailer.sendToRegistration(r, g.kind, g.custom, batchId)) ? batch.sent++ : batch.failed++;
       // Once the provider's daily limit is reached every further email would fail too, so stop here.
@@ -1457,8 +1474,10 @@ app.put("/admin/order/:id/payment", requirePerm("food"), async (req, res) => {
   if (!['PAID', 'UNPAID'].includes(status)) return res.status(400).send("Invalid status");
   
   try {
+    const before = await pool.query("SELECT payment_status FROM orders WHERE id=$1", [req.params.id]);
     await pool.query("UPDATE orders SET payment_status=$1 WHERE id=$2", [status, req.params.id]);
     res.json({ success: true, status });
+    if (status === 'PAID' && before.rows[0] && before.rows[0].payment_status !== 'PAID') notify.forOrder(req.params.id, "ORDER_PAID");
   } catch (err) { res.status(500).send(err.message); }
 });
 
@@ -1467,20 +1486,25 @@ app.put("/admin/order/:id/payment", requirePerm("food"), async (req, res) => {
 // The member's token is checked by the website backend, which also gives us the email and phone on the
 // account. The booking is the one registered with that phone number (or, failing that, that email).
 const SITE_BACKEND_URL = (process.env.SITE_BACKEND_URL || "http://site-backend:3001").replace(/\/$/, "");
-app.get("/my/booking", async (req, res) => {
-  res.set("Cache-Control", "no-store");
+// The logged-in member (from the website backend), or null after sending the error response.
+async function memberFromRequest(req, res) {
   const auth = String(req.headers.authorization || "");
-  if (!auth.startsWith("Bearer ")) return res.status(401).json({ error: "Please log in." });
-  let me;
+  if (!auth.startsWith("Bearer ")) { res.status(401).json({ error: "Please log in." }); return null; }
   try {
     const r = await fetch(`${SITE_BACKEND_URL}/api/user/me`, { headers: { Authorization: auth } });
-    if (r.status === 401 || r.status === 404) return res.status(401).json({ error: "Please log in again." });
+    if (r.status === 401 || r.status === 404) { res.status(401).json({ error: "Please log in again." }); return null; }
     if (!r.ok) throw new Error(`site-backend ${r.status}`);
-    me = await r.json();
+    return await r.json();
   } catch (err) {
-    console.error("my/booking: member check failed:", err.message);
-    return res.status(502).json({ error: "Could not load your details right now. Please try again." });
+    console.error(`${req.path}: member check failed:`, err.message);
+    res.status(502).json({ error: "Could not load your details right now. Please try again." });
+    return null;
   }
+}
+app.get("/my/booking", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const me = await memberFromRequest(req, res);
+  if (!me) return;
   try {
     const phone = normalizeInternationalPhone(me.phone);
     const legacy = phone ? legacySwedishPhone(phone) : null;
@@ -1524,7 +1548,8 @@ app.get("/my/booking", async (req, res) => {
 const ensureConnectionTables = registerConnectionGame(app, { pool, requireAdmin: requirePerm("games"), imageContentType });
 const ensureClueTables = registerConnectionGame(app, { pool, requireAdmin: requirePerm("games"), imageContentType, kind: "clue" });
 const ensureQuizTables = registerQuizGame(app, { pool, requireAdmin: requirePerm("games"), imageContentType });
-const ensureSweetsTable = registerSweets(app, { pool, requirePerm, hasPerm, wa, events });
+const ensureSweetsTable = registerSweets(app, { pool, requirePerm, hasPerm, wa, events, notify });
+notify.register(app, { memberFromRequest, requirePerm });
 const ensureFeedbackTable = registerFeedback(app, { pool, requireVendor, requirePerm, vendorScope, normalizePhone: normalizeFoodPhone, events });
 events.register(app, { requirePerm, imageContentType, express });
 registerEventData(app, { pool, requireAdmin, events });
@@ -1541,5 +1566,6 @@ initializeDatabase()
   .then(() => ensureSiteSettings())
   .then(() => events.ensureTables())
   .then(() => ensureRefs(pool))
+  .then(() => notify.ensureTables())
   .then(() => app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`)))
   .catch(err => { console.error('Failed to initialize event registration lifecycle:', err); process.exit(1); });

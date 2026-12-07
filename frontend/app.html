@@ -106,6 +106,37 @@
         .foot { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 18px; }
         .foot a { color: var(--muted); }
         .ref { font-family: ui-monospace, Menlo, Consolas, monospace; color: #0056b3; font-weight: 800; }
+
+        /* Notifications: bell in the header, list in a sheet */
+        .top .brand b, .top .brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .top .brand b { font-size: 1.02rem; }
+        .top .me { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; padding: 8px 12px; }
+        .bell { position: relative; background: rgba(255, 255, 255, .16); border: 0; color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 1.2rem; cursor: pointer; flex: none; display: flex; align-items: center; justify-content: center; }
+        .bell .badge { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #e53935; color: #fff; font-size: .72rem; font-weight: 800; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--blue); }
+        .np-overlay { position: fixed; inset: 0; z-index: 1100; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-start; justify-content: center; }
+        .np-sheet { background: var(--bg); width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; border-radius: 0 0 22px 22px; padding: calc(14px + env(safe-area-inset-top)) 16px 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25); animation: npDown .22s ease-out; }
+        @keyframes npDown { from { transform: translateY(-30px); opacity: 0 } to { transform: none; opacity: 1 } }
+        .np-head { display: flex; align-items: center; gap: 10px; margin: 0 2px 12px; }
+        .np-head h2 { margin: 0; font-size: 1.35rem; flex: 1; }
+        .np-close { border: 0; background: #e9e4dc; border-radius: 50%; width: 38px; height: 38px; font-size: 1.1rem; cursor: pointer; }
+        .np-list { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+        .np-list li a { display: flex; gap: 12px; padding: 14px 16px; text-decoration: none; border-top: 1px solid var(--line); }
+        .np-list li:first-child a { border-top: 0; }
+        .np-list li.unread a { background: #f3f8ff; }
+        .np-list .ni { font-size: 1.5rem; line-height: 1.1; flex: none; width: 30px; text-align: center; }
+        .np-list .nt { flex: 1; min-width: 0; }
+        .np-list .nt b { display: block; font-size: 1rem; }
+        .np-list .nt span { display: block; color: var(--muted); font-size: .9rem; margin-top: 2px; }
+        .np-list .nt time { display: block; color: #9a948a; font-size: .78rem; margin-top: 4px; }
+        .np-list li.unread .nt b::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); margin-left: 8px; vertical-align: middle; }
+        .np-empty { text-align: center; padding: 30px 16px; color: var(--muted); }
+        .np-empty .e { font-size: 2.2rem; display: block; margin-bottom: 6px; }
+        .np-push { background: var(--blue-light); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; display: flex; gap: 12px; align-items: center; }
+        .np-push .t { flex: 1; font-size: .92rem; }
+        .np-push .t b { display: block; color: var(--blue-dark); font-size: 1rem; }
+        .np-push .btn { min-height: 42px; padding: 9px 14px; font-size: .92rem; white-space: nowrap; }
+        .np-push.on { background: var(--green-light); }
+        .np-push.on b { color: var(--green); }
 </style>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0056b3">
@@ -120,8 +151,18 @@
     <header class="top">
         <img src="/icons/icon-192.png" alt="">
         <div class="brand"><b>Skåne Tamil Sangam</b><span>யாதும் ஊரே யாவரும் கேளிர்</span></div>
+        <button class="bell" id="bell-btn" type="button" aria-label="Notifications" hidden>🔔<span class="badge" id="bell-badge" hidden></span></button>
         <button class="me" id="me-btn" type="button">Log in</button>
     </header>
+
+    <!-- Notifications -->
+    <div class="np-overlay" id="np" hidden>
+        <div class="np-sheet" role="dialog" aria-label="Notifications">
+            <div class="np-head"><h2>🔔 Notifications</h2><button class="np-close" id="np-close" type="button" aria-label="Close">✕</button></div>
+            <div id="np-push"></div>
+            <ul class="np-list" id="np-list"></ul>
+        </div>
+    </div>
 
     <main>
         <div class="hello" id="hello"><h1>Vanakkam 🙏</h1><p>Your Sangam events, bookings and food in one place.</p></div>
@@ -188,6 +229,8 @@
     const staffToken = () => sessionStorage.getItem('auth_token');
 
     function memberLogout() {
+        pushOff(); // this phone should not get the member's notifications after logging out
+        $('bell-btn').hidden = true;
         ['authToken', 'userRole', 'user', 'sts_booking', 'sts_guest'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { } });
     }
     function staffLogout() { sessionStorage.clear(); }
@@ -360,6 +403,132 @@
         $('member-out').onclick = () => { memberLogout(); render(); };
     }
 
+    /* ---------- Notifications (bell + list + phone push) ---------- */
+    let notes = { unread: 0, notifications: [], pushKey: null };
+    const authHeader = () => ({ Authorization: `Bearer ${memberToken()}` });
+    function ago(t) {
+        const d = new Date(t), s = (Date.now() - d) / 1000;
+        if (s < 60) return 'Just now';
+        if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+        if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+        if (s < 172800) return 'Yesterday';
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+    }
+    function setBadge(n) {
+        const b = $('bell-badge');
+        b.textContent = n > 9 ? '9+' : String(n);
+        b.hidden = !n;
+        $('bell-btn').setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+        if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => { });
+    }
+    async function loadNotes() {
+        if (!memberToken()) { $('bell-btn').hidden = true; return; }
+        try {
+            notes = await getJson('/food-api/my/notifications', { headers: authHeader() });
+            $('bell-btn').hidden = false;
+            setBadge(notes.unread);
+            keepPushLinked();
+        } catch (x) { if (x.status === 401) $('bell-btn').hidden = true; }
+    }
+    function renderNotes() {
+        const list = notes.notifications || [];
+        $('np-list').innerHTML = list.length ? list.map(n => `<li class="${n.unread ? 'unread' : ''}"><a href="${esc(n.link || '/app.html')}">
+                <span class="ni">${esc(n.icon || '🔔')}</span>
+                <span class="nt"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<time datetime="${esc(n.created_at)}">${esc(ago(n.created_at))}</time></span></a></li>`).join('')
+            : `<li class="np-empty"><span class="e">🔕</span>No notifications yet.<br>Updates about your registration, payments and food orders will show up here.</li>`;
+        renderPushCard();
+    }
+    async function openNotes() {
+        renderNotes();
+        $('np').hidden = false;
+        document.body.style.overflow = 'hidden';
+        if (notes.unread) {
+            setBadge(0);
+            notes.unread = 0;
+            getJson('/food-api/my/notifications/seen', { method: 'POST', headers: authHeader() }).catch(() => { });
+        }
+    }
+    function closeNotes() {
+        $('np').hidden = true;
+        document.body.style.overflow = '';
+        (notes.notifications || []).forEach(n => { n.unread = false; });
+    }
+    $('bell-btn').onclick = openNotes;
+    $('np-close').onclick = closeNotes;
+    $('np').onclick = e => { if (e.target === $('np')) closeNotes(); };
+
+    // Phone push: needs the browser's push support and, on iPhone, the installed app (iOS 16.4 or newer).
+    const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    function keyBytes(b64) {
+        const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+        return Uint8Array.from(s, c => c.charCodeAt(0));
+    }
+    async function currentSub() {
+        if (!pushSupported()) return null;
+        const reg = await navigator.serviceWorker.getRegistration();
+        return reg ? reg.pushManager.getSubscription() : null;
+    }
+    async function renderPushCard() {
+        const box = $('np-push');
+        if (!notes.pushKey) { box.innerHTML = ''; return; }
+        if (!pushSupported()) {
+            box.innerHTML = isIOS && !standalone()
+                ? `<div class="np-push"><span class="ni">📱</span><div class="t"><b>Get notifications on your iPhone</b>Install the app first: tap Share, then <b>Add to Home Screen</b>, and open it from there.</div></div>`
+                : '';
+            return;
+        }
+        if (Notification.permission === 'denied') {
+            box.innerHTML = `<div class="np-push"><span class="ni">🔕</span><div class="t"><b>Phone notifications are blocked</b>Allow notifications for this app in your phone's settings to get them.</div></div>`;
+            return;
+        }
+        const sub = await currentSub().catch(() => null);
+        if (sub && Notification.permission === 'granted') {
+            box.innerHTML = `<div class="np-push on"><span class="ni">✅</span><div class="t"><b>Phone notifications are on</b>You'll get a notification for updates even when the app is closed.</div><button class="btn plain" type="button" id="push-off">Turn off</button></div>`;
+            $('push-off').onclick = async () => { await pushOff(); renderPushCard(); };
+        } else {
+            box.innerHTML = `<div class="np-push"><span class="ni">📲</span><div class="t"><b>Get notified on your phone</b>Payment, food order and event updates, even when the app is closed.</div><button class="btn primary" type="button" id="push-on">Turn on</button></div>`;
+            $('push-on').onclick = pushOn;
+        }
+    }
+    async function pushOn() {
+        const btn = $('push-on'); if (btn) { btn.disabled = true; btn.textContent = 'Turning on…'; }
+        try {
+            if ((await Notification.requestPermission()) !== 'granted') return renderPushCard();
+            const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('/sw.js'));
+            await navigator.serviceWorker.ready;
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(notes.pushKey) });
+            await getJson('/food-api/my/push', { method: 'POST', headers: { ...authHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) });
+            try { localStorage.setItem('sts_push', '1'); } catch (e) { }
+        } catch (x) {
+            alert(`Could not turn on notifications: ${x.message}`);
+        }
+        renderPushCard();
+    }
+    async function pushOff() {
+        try { localStorage.removeItem('sts_push'); } catch (e) { }
+        try {
+            const sub = await currentSub();
+            if (!sub) return;
+            fetch('/food-api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => { });
+            await sub.unsubscribe();
+        } catch (e) { }
+    }
+    // A phone that already allowed push stays linked to whoever is logged in now.
+    let pushLinked = false;
+    async function keepPushLinked() {
+        if (pushLinked || !notes.pushKey || !pushSupported() || Notification.permission !== 'granted') return;
+        const sub = await currentSub().catch(() => null);
+        if (!sub) return;
+        pushLinked = true;
+        getJson('/food-api/my/push', { method: 'POST', headers: { ...authHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) }).catch(() => { pushLinked = false; });
+    }
+    // New notifications show up while the app is open.
+    setInterval(() => { if (document.visibilityState === 'visible' && memberToken()) loadNotes(); }, 60000);
+    if (location.hash === '#notifications') window.addEventListener('load', () => setTimeout(() => memberToken() && openNotes(), 400));
+
     /* ---------- Log in ---------- */
     $('login-form').onsubmit = async e => {
         e.preventDefault();
@@ -403,6 +572,7 @@
         renderStaff();
         renderGames();
         const evP = getJson('/food-api/event/current').catch(() => null);
+        loadNotes();
         let data = null;
         if (memberToken()) {
             try { data = await getJson('/food-api/my/booking', { headers: { Authorization: `Bearer ${memberToken()}` } }); }

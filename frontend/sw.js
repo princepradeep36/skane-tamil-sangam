@@ -41,3 +41,33 @@ self.addEventListener('fetch', event => {
     }
   })());
 });
+
+// Push notifications from the Sangam (registration, payment, food orders, announcements).
+// The server sends { title, body, url, tag }; tapping the notification opens that page in the app.
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Skåne Tamil Sangam', {
+    body: data.body || '',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: data.tag || undefined,
+    data: { url: data.url || '/app.html' }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/app.html', self.location.origin).href;
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of open) {
+      if (new URL(c.url).origin === self.location.origin && 'focus' in c) {
+        await c.focus();
+        if ('navigate' in c) return c.navigate(url);
+        return;
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});
