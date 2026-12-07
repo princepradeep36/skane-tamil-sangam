@@ -113,7 +113,7 @@ th{background:#f8fafc}
         <select id="waKind">
           <option value="PAYMENT_REMINDER">Payment reminder</option>
           <option value="PAYMENT_OPEN">Payment is now open</option>
-          <option value="SWEETS_PASS">Welcome + QR code (check-in &amp; sweets)</option>
+          <option value="SWEETS_PASS">Welcome + QR code</option>
           <option value="FEEDBACK">📝 Please share your feedback (feedback form link)</option>
           <option value="CUSTOM">My own message</option>
         </select>
@@ -342,7 +342,8 @@ let waRows = [];
 function waLink(digits, text) { return waUrl(digits, text); }
 $('waKind').addEventListener('change', () => {
   $('waCustomBox').style.display = $('waKind').value === 'CUSTOM' ? '' : 'none';
-  if ($('waKind').value === 'SWEETS_PASS' || $('waKind').value === 'FEEDBACK') $('waAudience').value = 'ALL';
+  if ($('waKind').value === 'SWEETS_PASS') $('waAudience').value = 'PAID'; // QR codes exist only for paid registrations
+  else if ($('waKind').value === 'FEEDBACK') $('waAudience').value = 'ALL';
   else if ($('waKind').value !== 'CUSTOM') $('waAudience').value = 'UNPAID';
   $('waArea').style.display = 'none';
 });

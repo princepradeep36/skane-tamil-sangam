@@ -141,12 +141,51 @@ function createEvents(pool) {
       await pool.query(`UPDATE ${table} SET event_id = $1 WHERE event_id IS NULL`, [first]);
       await pool.query(`CREATE INDEX IF NOT EXISTS ${table}_event_idx ON ${table}(event_id)`);
     }
+    await seedPongal2027();
     // One registration per phone number per event (it used to be one per phone number overall).
     const uniques = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'event_registrations'::regclass AND contype = 'u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (phone)'`);
     for (const { conname } of uniques.rows) await pool.query(`ALTER TABLE event_registrations DROP CONSTRAINT "${conname}"`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS event_registrations_event_phone ON event_registrations(event_id, phone)`);
     await reload();
+  }
+
+  // One-time setup of Pongal 2027 (Pradeep, 2026-12-07): same time, venue, prices, contacts and Swish
+  // partner (Prime Tone Productions) as Diwali 2026; lunch is included, so Click2Eat sells snacks only;
+  // no sweet boxes. It becomes the current event with registration and snack pre-orders open.
+  // Runs once (remembered in site_settings), so editing or deleting it on the Events page sticks.
+  async function seedPongal2027() {
+    const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'seeded_pongal_2027'").catch(() => ({ rows: [] }));
+    if (done.rows.length) return;
+    const exists = await pool.query("SELECT 1 FROM events WHERE short_name ILIKE 'pongal 2027%' OR name ILIKE '%pongal%2027%'");
+    const src = (await pool.query(`SELECT * FROM events ORDER BY (name ILIKE '%diwali%') DESC, is_current DESC, id DESC LIMIT 1`)).rows[0];
+    if (!exists.rows.length && src) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("UPDATE events SET is_current = FALSE WHERE is_current");
+        const q = await client.query(`INSERT INTO events(name, short_name, emoji, event_date, time_text, venue, summary, adult_price, child_price,
+            intro_html, consent_html, thanks_html, contacts_text, partner_name, ask_volunteer, ask_cultural,
+            registration_open, food_open, sweets_enabled, sweets_start_at, menu_mode, feedback_open, feedback_questions,
+            banner_fallback, partner_logo_fallback, is_current)
+          VALUES('Pongal Celebration 2027', 'Pongal 2027', '🌾', '2027-01-23', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+            TRUE, TRUE, FALSE, NULL, 'SNACKS', FALSE, $13, 'pongal-2027-banner.webp', $14, TRUE) RETURNING id`,
+          [src.time_text, src.venue,
+           "Join Skåne Tamil Sangam for our Pongal harvest celebration. Lunch is included. Register your family, select adults and children, and complete the event payment through Swish.",
+           src.adult_price, src.child_price,
+           "<p>Vanakkam! Skåne Tamil Sangam warmly invites you and your family to celebrate <strong>Pongal 2027</strong>, our harvest festival, with cultural programmes, games and fun for all ages.</p><p><strong>Lunch is included</strong> in the registration fee. Snacks can be pre-ordered through Click2Eat.</p>",
+           src.consent_html,
+           "<p>Thank you for registering for <strong>Pongal 2027</strong>! Your QR code for the entrance appears as soon as your registration is paid. We look forward to celebrating with you.</p>",
+           src.contacts_text, src.partner_name || "Prime Tone Productions", src.ask_volunteer, src.ask_cultural,
+           src.feedback_questions ? JSON.stringify(src.feedback_questions) : null, src.partner_logo_fallback]);
+        // The partner logo (Prime Tone Productions) uploaded for Diwali comes along; the banner is the new Pongal one.
+        await client.query(`INSERT INTO event_images(event_id, kind, content_type, image)
+          SELECT $1, kind, content_type, image FROM event_images WHERE event_id = $2 AND kind = 'partner'`, [q.rows[0].id, src.id]);
+        await client.query("COMMIT");
+      } catch (err) { await client.query("ROLLBACK"); throw err; }
+      finally { client.release(); }
+    }
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('seeded_pongal_2027', TRUE) ON CONFLICT (key) DO NOTHING");
   }
 
   const current = () => cache.get(currentId) || null;
@@ -255,6 +294,13 @@ function createEvents(pool) {
     app.get("/event/current", (req, res) => {
       const ev = current();
       if (!ev) return res.status(404).json({ error: "No event yet." });
+      res.set("Cache-Control", "no-store").json(publicView(ev));
+    });
+
+    // The feedback form's event (may be an earlier event than the current one, see feedbackEvent).
+    app.get("/event/feedback", (req, res) => {
+      const ev = feedbackEvent();
+      if (!ev) return res.status(404).json({ error: "No feedback form is open right now." });
       res.set("Cache-Control", "no-store").json(publicView(ev));
     });
 
@@ -394,9 +440,16 @@ function createEvents(pool) {
     });
   }
 
-  // The feedback form takes answers only while the current event's "Feedback form open" switch is on.
-  const feedbackOpen = () => !!(current() && current().feedback_open);
-  const currentFeedbackQuestions = () => feedbackQuestions(current() && current().feedback_questions);
+  // The event the public feedback form is for: the current event while its "Feedback form open"
+  // switch is on, otherwise the latest other event whose form is still open. So Diwali 2026 keeps
+  // collecting feedback after Pongal 2027 becomes the current event, until its switch is turned off.
+  function feedbackEvent() {
+    const cur = current();
+    if (cur && cur.feedback_open) return cur;
+    return [...cache.values()].find(e => e.feedback_open) || null; // cache is newest date first
+  }
+  const feedbackOpen = () => !!feedbackEvent();
+  const currentFeedbackQuestions = () => feedbackQuestions(feedbackEvent() && feedbackEvent().feedback_questions);
 
   // Site Controls switches that belong to the current event.
   async function setCurrentSwitch(column, value) {
@@ -410,7 +463,7 @@ function createEvents(pool) {
     const mode = (ev && ev.menu_mode) || "BOTH";
     return mode === "BOTH" ? ["FOOD", "SNACKS"] : [mode];
   }
-  const api = { feedbackOpen, currentFeedbackQuestions, isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
+  const api = { feedbackEvent, feedbackOpen, currentFeedbackQuestions, isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
   createEvents.instance = api;
   return api;
 }

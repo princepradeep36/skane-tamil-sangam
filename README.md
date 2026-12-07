@@ -6,7 +6,7 @@ Event registration now follows the Click2Eat payment-status pattern: pending reg
 
 Clean two-project layout:
 
-- **frontend/** — all browser-facing pages/assets (main Sangam site, Diwali registration, Click2Eat, vendor/admin pages).
+- **frontend/** — all browser-facing pages/assets (main Sangam site, event registration, Click2Eat, vendor/admin pages).
 - **backend/** — all Node.js backend services and PostgreSQL initialization.
 
 For local development, run from this repository root:

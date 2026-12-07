@@ -52,4 +52,10 @@ function readSweetsPass(value) {
   return code.length === expected.length && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(expected)) ? Number(m[1]) : null;
 }
 
-module.exports = { bookingUrl, validBookingKey, sweetsPassCode, sweetsPassUrl, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen, sweetsStartText };
+// The QR pass is generated only once the registration is paid in full (or costs nothing).
+function passReady(r) {
+  if (!r || r.registration_status === "CANCELLED") return false;
+  return r.payment_status === "PAID" || (Number(r.total_amount) || 0) <= 0;
+}
+
+module.exports = { passReady, bookingUrl, validBookingKey, sweetsPassCode, sweetsPassUrl, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen, sweetsStartText };

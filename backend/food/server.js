@@ -6,7 +6,7 @@ const crypto = require("crypto");
 const pool = require("./db");
 const mailer = require("./mailer");
 const wa = require("./whatsapp");
-const { validBookingKey, bookingUrl, sweetsPassUrl, readSweetsPass } = require("./booking-link");
+const { validBookingKey, bookingUrl, sweetsPassUrl, readSweetsPass, passReady } = require("./booking-link");
 const registerConnectionGame = require("./connection-game"); // not "whatsapp": route bodies use that name for the phone field
 const registerQuizGame = require("./quiz-game");
 const registerSweets = require("./sweets");
@@ -874,7 +874,10 @@ async function registrationWithSwish(client, id) {
   const q = await client.query(`SELECT r.*, GREATEST(r.total_amount - r.paid_amount, 0) AS amount_due,
       a.swish_number, a.label AS swish_label, a.limit_amount AS swish_limit
     FROM event_registrations r LEFT JOIN event_swish_accounts a ON a.id=r.swish_account_id WHERE r.id=$1`, [id]);
-  return q.rows[0];
+  const r = q.rows[0];
+  // The family's QR pass (entrance check-in) exists only once the registration is paid.
+  if (r) r.pass_url = passReady(r) ? sweetsPassUrl(r).replace(/^https?:\/\/[^/]+/, "") : null;
+  return r;
 }
 
 // Route older unpaid registrations after an admin adds or increases a Swish account.
@@ -1517,7 +1520,7 @@ app.get("/my/booking", async (req, res) => {
         total: r.total_amount, amountDue: Number(r.amount_due), paymentStatus: r.payment_status,
         checkedIn: !!(checkin.rows[0] && checkin.rows[0].checked_in_at),
         // Relative links keep the member inside the app.
-        bookingUrl: bookingUrl(r).replace(/^https?:\/\/[^/]+/, ""), passUrl: sweetsPassUrl(r).replace(/^https?:\/\/[^/]+/, "")
+        bookingUrl: bookingUrl(r).replace(/^https?:\/\/[^/]+/, ""), passUrl: passReady(r) ? sweetsPassUrl(r).replace(/^https?:\/\/[^/]+/, "") : null
       };
     }
     const orderPhone = r ? r.phone : phone;

@@ -4,7 +4,7 @@
 - `/about.html` — About Us
 - `/events.html` — Event & service gateway
 - `/contact.html` — Contact
-- `/event-registration.html` — Diwali Celebration 2026 registration (single canonical event registration page)
+- `/event-registration.html` — registration for the current event (single canonical event registration page)
 - `/food/index.html` — Click2Eat customer hub
 - `/food/menu.html` — Create food order
 - `/food/payment.html` — Pending food payments

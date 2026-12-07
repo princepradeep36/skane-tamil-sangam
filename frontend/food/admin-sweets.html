@@ -129,13 +129,18 @@ const openText = d => new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/St
 // A staff account may have only one of the two scanner functions: then only that tab is shown.
 let mode = new URLSearchParams(location.search).get('mode');
 if (!['checkin', 'sweets'].includes(mode)) { try { mode = localStorage.getItem('qrScannerMode'); } catch (e) {} }
+let sweetsOn = true; // Admin → Events → "Sweet boxes" for the current event
 function applyAllowedModes() {
-  const allowed = ['checkin', 'sweets'].filter(hasAccess);
+  const allowed = ['checkin', 'sweets'].filter(hasAccess).filter(m => m !== 'sweets' || sweetsOn);
   document.querySelectorAll('.modes button').forEach(b => { b.hidden = !allowed.includes(b.dataset.mode); });
   document.querySelector('.modes').hidden = allowed.length < 2;
   if (!allowed.includes(mode)) mode = allowed[0] || 'checkin';
 }
 applyAllowedModes();
+// Events without sweet boxes (e.g. Pongal 2027) show only the entrance check-in.
+fetch('/food-api/event/current', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(ev => {
+  if (ev && ev.sweetsEnabled === false) { sweetsOn = false; applyAllowedModes(); setMode(mode); }
+}).catch(() => {});
 
 let scanner = null;
 let busy = false; // a result is on screen: ignore the camera until "Scan next"

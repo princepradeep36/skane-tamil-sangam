@@ -1,7 +1,7 @@
 // WhatsApp messages the admin sends by hand: the admin page opens WhatsApp with this text
 // already written (https://wa.me/<number>?text=...), and the admin presses Send.
 const { amountDue } = require("./mailer");
-const { bookingUrl, sweetsPassUrl, sweetsStartText } = require("./booking-link");
+const { bookingUrl, sweetsPassUrl, sweetsStartText, passReady } = require("./booking-link");
 const FEEDBACK_URL = `${(process.env.SITE_URL || "https://skanetamilsangam.duckdns.org").replace(/\/$/, "")}/feedback.html`;
 
 const events = require("./events");
@@ -67,8 +67,9 @@ const MESSAGES = {
 Vanakkam ${r.first_name} 🙏
 Thank you for registering for *${short(r)}*! 🎉 We are happy to welcome you.
 
-🎟️ *Your QR code*
-${sweetsPassUrl(r)}
+${passReady(r) ? `🎟️ *Your QR code*
+${sweetsPassUrl(r)}` : `🎟️ *Your QR code* will be ready as soon as your registration is paid. Pay here:
+${bookingUrl(r)}`}
 
 👨‍👩‍👧 *Your registration ${refOf(r)}*
 Adults: ${adults}

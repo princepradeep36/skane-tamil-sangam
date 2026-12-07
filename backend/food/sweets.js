@@ -8,7 +8,7 @@
 // sweets counter, "scan_override" to give boxes anyway and to undo a scan; full admins can do everything.
 // Scans only work for registrations of the current event (Events page).
 const { registrationIdFromRef } = require("./refs");
-const { sweetsPassCode, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen } = require("./booking-link");
+const { passReady, bookingUrl, sweetsPassCode, readSweetsPass, sweetsStartAt, sweetsOpenAt, sweetsOpen } = require("./booking-link");
 
 module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, events, notify }) {
   const notThisEvent = r => r.event_id !== events.currentEventId();
@@ -27,7 +27,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
 
   async function registrationWithCollection(id) {
     const q = await pool.query(`SELECT r.id, r.ref_code, r.event_id, r.first_name, r.last_name, r.adults_count, r.kids_6_12_count, r.kids_below_6_count,
-        r.payment_status, r.registration_status, GREATEST(r.total_amount - r.paid_amount, 0) AS amount_due,
+        r.payment_status, r.registration_status, r.total_amount, r.paid_amount, GREATEST(r.total_amount - r.paid_amount, 0) AS amount_due,
         c.boxes AS collected_boxes, c.collected_at, c.collected_by, k.checked_in_at, k.checked_in_by
       FROM event_registrations r
       LEFT JOIN event_sweet_collections c ON c.registration_id = r.id
@@ -57,6 +57,10 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
       const f = family(r);
       const ev = events.get(r.event_id);
       if (ev && events.isOver(ev)) return res.status(410).json({ code: "EVENT_OVER", error: `${ev.short_name || "This event"} is over, so this QR code is no longer used. See you at the next event!` });
+      // No QR code until the registration is paid.
+      if (!passReady(r) && r.registration_status !== "CANCELLED") return res.status(402).json({ code: "NOT_PAID", firstName: r.first_name, ref: r.ref_code || null,
+        event: ev ? { name: ev.name, shortName: ev.short_name, emoji: ev.emoji } : null, bookingUrl: bookingUrl(r).replace(/^https?:\/\/[^/]+/, ""),
+        error: "Your QR code will appear here as soon as your registration is paid." });
       res.json({
         ...f,
         checkedIn: f.checkedIn ? { at: f.checkedIn.at } : null,

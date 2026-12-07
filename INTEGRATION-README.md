@@ -2,7 +2,7 @@
 ## V7.3 event payment confirmation
 Event registration now follows the Click2Eat payment-status pattern: pending registrations show Swish/QR plus a **Mark as Paid** action. Once confirmed, reopening the booking shows **Payment completed / already paid** and hides payment actions. The admin can still change payment status from Event Registrations.
 
-# Skåne Tamil Sangam + Diwali Registration + Click2Eat
+# Skåne Tamil Sangam + Event Registration + Click2Eat
 
 ## Run locally
 ```powershell
@@ -16,7 +16,7 @@ The `-v` is required the first time you switch to this integrated build because 
 ## Main URLs
 - Website: http://localhost:8080/
 - Events: http://localhost:8080/events.html
-- Diwali registration: http://localhost:8080/event-registration.html
+- event registration: http://localhost:8080/event-registration.html
 - Click2Eat login: http://localhost:8080/food/login.html
 - Click2Eat admin: http://localhost:8080/food/admin.html?admin=true
 - Event registrations: http://localhost:8080/food/admin-event-registrations.html?admin=true

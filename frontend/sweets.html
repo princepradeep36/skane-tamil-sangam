@@ -60,6 +60,14 @@ const code = new URLSearchParams(location.search).get('pass') || '';
   try {
     const r = await fetch(`/food-api/event/sweets-pass/${encodeURIComponent(code)}`, { cache: 'no-store' });
     const p = await r.json().catch(() => ({}));
+    if (r.status === 402 && p.code === 'NOT_PAID') {
+      // QR codes are generated only once the registration is paid.
+      if (p.event && p.event.shortName) document.getElementById('ev-head').textContent = `${p.event.emoji || ''} ${p.event.shortName}`.trim();
+      box.innerHTML = `<h1>Vanakkam ${esc(p.firstName || '')}</h1>${p.ref ? `<p class="who">Reference <b>${esc(p.ref)}</b></p>` : ''}
+        <div class="state warn">⏳ ${esc(p.error)}</div>
+        ${p.bookingUrl ? `<p><a href="${esc(p.bookingUrl)}" style="display:inline-block;margin-top:10px;background:#003d80;color:#fff;padding:12px 20px;border-radius:12px;font-weight:700;text-decoration:none">💳 Pay for my registration</a></p>` : ''}`;
+      return;
+    }
     if (!r.ok) { box.innerHTML = `<div class="state bad">${esc(p.error || 'This QR code could not be found.')}</div>`; return; }
     const ev = p.event || {};
     if (ev.shortName) document.getElementById('ev-head').textContent = `${ev.emoji || ''} ${ev.shortName}`.trim();

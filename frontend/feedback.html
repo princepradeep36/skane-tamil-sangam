@@ -215,7 +215,10 @@ let EVENT_SHORT = 'the event';
 let QS = {}; // key → { show, label }
 const shown = key => !QS[key] || QS[key].show !== false;
 const qNo = key => { const el = document.querySelector(`[data-q="${key}"] .qn`); return el ? el.textContent : ''; };
-fetch(`${API}/event/current`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(ev => {
+// The form is for the event whose feedback form is open (it can be an earlier event than the current one).
+fetch(`${API}/event/feedback`, { cache: 'no-store' })
+  .then(r => r.ok ? r.json() : fetch(`${API}/event/current`, { cache: 'no-store' }).then(c => c.ok ? c.json() : null).then(c => c && { ...c, feedbackOpen: false }))
+  .then(ev => {
   if (!ev) { $('form').classList.remove('hidden'); return; }
   EVENT_SHORT = ev.shortName;
   document.title = `${ev.shortName} Feedback | Skåne Tamil Sangam`;

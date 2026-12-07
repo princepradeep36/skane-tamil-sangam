@@ -3,7 +3,7 @@
 // Without them nothing is sent and every attempt is logged as SKIPPED.
 const nodemailer = require("nodemailer");
 const pool = require("./db");
-const { bookingUrl } = require("./booking-link");
+const { bookingUrl, sweetsPassUrl } = require("./booking-link");
 const events = require("./events");
 const { refOf } = require("./refs");
 
@@ -89,6 +89,7 @@ ${seeYou(e)}`, r) }; },
     html: layout("Payment received", `<p>Vanakkam ${esc(r.first_name)},</p>
 <p>We have received your payment confirmation for registration <b>${esc(refOf(r))}</b>. Your registration for <b>Skåne Tamil Sangam ${esc(e.short)}</b> is complete. Thank you!</p>
 <p><b>Participants:</b> ${esc(participants(r))}<br><b>Paid:</b> ${esc(Math.min(Number(r.paid_amount || r.total_amount), Number(r.total_amount)))} kr</p>
+<p>Your QR code is ready. Please show it at the entrance to check in.</p>${button("Show my QR code", sweetsPassUrl(r))}
 ${seeYou(e)}`, r) }; },
   PAYMENT_OPEN: r => { const e = eventInfo(r); return {
     subject: `Payment is now open – ${e.short}`,

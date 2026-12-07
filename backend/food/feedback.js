@@ -32,7 +32,7 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
       created_at TIMESTAMP NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
     )`);
-    // Rating for the Diwali sweet boxes handed out at the event.
+    // Rating for the sweet boxes handed out at events that have them.
     await pool.query(`ALTER TABLE event_feedback ADD COLUMN IF NOT EXISTS sweets_rating SMALLINT NULL`);
     await pool.query(`ALTER TABLE event_feedback ADD COLUMN IF NOT EXISTS sweets_comment TEXT NULL`);
     // "How was the website/app experience?": one optional rating per part, one comment, plus "Any other comments?".
@@ -62,7 +62,7 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
       sweets: ["sweetsRating", "sweetsComment"], vendors: ["vendors"], other: ["otherComments"] };
     for (const [key, fields] of Object.entries(drop)) if (!qs[key].show) fields.forEach(f => { delete b[f]; });
     const success = stars(b.successRating);
-    if (!success) return res.status(400).json({ error: `Please rate the success of ${events.current()?.short_name || "the event"} (1 to 5 stars).` });
+    if (!success) return res.status(400).json({ error: `Please rate the success of ${events.feedbackEvent()?.short_name || "the event"} (1 to 5 stars).` });
     const phone = text(b.phone, 30) ? normalizePhone(b.phone) : null;
     if (text(b.phone, 30) && !phone) return res.status(400).json({ error: "Please check your phone number, e.g. +46 70 123 45 67, or leave it empty." });
     const hadProblems = b.hadProblems === true || b.hadProblems === "yes" ? true : b.hadProblems === false || b.hadProblems === "no" ? false : null;
@@ -82,7 +82,7 @@ module.exports = function registerFeedback(app, { pool, requireVendor, requirePe
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
         [success, text(b.enjoyed), text(b.notWorked), hadProblems, hadProblems ? text(b.problemsPrepare) : null, text(b.differently),
          stars(b.foodRating), text(b.foodComment), stars(b.sweetsRating), text(b.sweetsComment), name, phone,
-         stars(b.appRegRating), stars(b.appPayRating), stars(b.appFoodRating), stars(b.appGameRating), text(b.appComment), text(b.otherComments), events.currentEventId()]);
+         stars(b.appRegRating), stars(b.appPayRating), stars(b.appFoodRating), stars(b.appGameRating), text(b.appComment), text(b.otherComments), events.feedbackEvent().id]);
       for (const v of vendorRatings.filter(v => known.has(v.id))) {
         await pool.query("INSERT INTO feedback(vendor_id, rating, comment, name, phone, event_feedback_id) VALUES($1,$2,$3,$4,$5,$6)",
           [v.id, v.rating, v.comment, name, phone, ins.rows[0].id]);

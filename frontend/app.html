@@ -320,7 +320,7 @@
         const open = ev.registrationOpen && !isOver(ev);
         card.innerHTML = `${eventHead(ev)}
             ${open ? `<div class="status info"><span class="ico">🎟️</span><div><b>Registration is open</b><span class="muted">Log in to see your booking, or find it with your phone number.</span></div></div>` : ''}
-            <div class="btns">${open ? `<a class="btn gold" href="event-registration.html">Register</a>` : `<a class="btn gold" href="events.html#diwali">See event</a>`}
+            <div class="btns">${open ? `<a class="btn gold" href="event-registration.html">Register</a>` : `<a class="btn gold" href="events.html#event">See event</a>`}
             <a class="btn ghost" href="event-registration.html#lookup-panel">Find my booking</a></div>
             <div class="btns one">${ev.foodOpen ? `<a class="btn plain" href="food/menu.html">🍛 Order ${foodWord(ev)} (Click2Eat)</a>` : `<a class="btn plain" href="food/index.html">🍛 Pay or view my food orders</a>`}</div>
             </div>`;
@@ -343,7 +343,7 @@
                 ? `<div class="status ok"><span class="ico">✅</span><div><b>You're registered and paid</b><span class="muted">${reg.refCode ? `<b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')}${reg.checkedIn ? ' · checked in' : ''}</span></div></div>`
                 : `<div class="status warn"><span class="ico">⏳</span><div><b>Registered, payment pending</b><span class="muted">${reg.refCode ? `<b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')} · ${kr(reg.amountDue || reg.total)} to pay</span></div></div>`;
             buttons = `<div class="btns">
-                <a class="btn gold" href="${esc(reg.passUrl)}">🎟️ My QR code</a>
+                ${reg.passUrl ? `<a class="btn gold" href="${esc(reg.passUrl)}">🎟️ My QR code</a>` : `<span class="btn ghost" style="cursor:default;opacity:.75">🎟️ QR code after payment</span>`}
                 <a class="btn ${paid ? 'ghost' : 'primary'}" href="${esc(reg.bookingUrl)}">${paid ? 'View booking' : '💳 Pay now'}</a></div>`;
         } else if (!data.member.phone) {
             status = `<div class="status info"><span class="ico">📱</span><div><b>Add your phone number</b><span class="muted">Use the number you register for events with, so we can find your booking.</span></div></div>
@@ -580,7 +580,8 @@
         }
         const ev = await evP;
         currentEvent = ev;
-        $('feedback-tile').hidden = !ev || ev.feedbackOpen === false; // Admin → Events → "Feedback form open"
+        // Shown while any event's feedback form is open (Admin → Events → "Feedback form open").
+        fetch('/food-api/event/feedback', { cache: 'no-store' }).then(r => { $('feedback-tile').hidden = !r.ok; }).catch(() => {});
         $('loading').hidden = true;
         if (data) {
             const name = data.member.firstName || '';

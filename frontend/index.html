@@ -81,7 +81,7 @@
         </div>
         <div class="container hero-content animate-fade-in"
             style="animation-delay: 0.2s; position: relative; z-index: 2;">
-            <a href="events.html#diwali" class="home-notice" id="diwali-notice">
+            <a href="events.html#event" class="home-notice" id="event-notice">
                 <span class="new">NEW</span>
                 <span><span id="notice-event">Our next event</span> — <span id="notice-status">registration is open</span></span>
                 <span class="go">See invitation →</span>
@@ -280,17 +280,24 @@
         fetch('/food-api/event/current', { cache: 'no-store' })
             .then(r => r.ok ? r.json() : null)
             .then(ev => {
-                const notice = document.getElementById('diwali-notice');
+                const notice = document.getElementById('event-notice');
                 if (!ev) { notice.style.display = 'none'; return; }
                 const day = ev.date ? new Date(ev.date + 'T12:00:00Z') : null;
                 const dayText = day ? `${day.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : '';
                 document.getElementById('notice-event').textContent = [`${ev.emoji} ${ev.shortName}`, [dayText, ev.venue && `at ${ev.venue}`].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
                 document.getElementById('notice-status').textContent = ev.registrationOpen ? 'registration is open' : 'see you there';
-                // The feedback button shows only while Admin → Events has "Feedback form open" on.
+                if (ev.date && new Date(ev.date + 'T23:59:59') < new Date()) notice.style.display = 'none';
+            })
+            .catch(() => { });
+        // The feedback button shows while an event's feedback form is open (Admin → Events), e.g. Diwali 2026
+        // feedback while Pongal 2027 is already the current event.
+        fetch('/food-api/event/feedback', { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(ev => {
+                if (!ev) return;
                 const fb = document.getElementById('feedback-btn');
                 fb.textContent = `📝 ${ev.shortName} Feedback`;
-                if (ev.feedbackOpen !== false) fb.style.display = '';
-                if (ev.date && new Date(ev.date + 'T23:59:59') < new Date()) notice.style.display = 'none';
+                fb.style.display = '';
             })
             .catch(() => { });
     </script>
