@@ -142,6 +142,7 @@ function createEvents(pool) {
       await pool.query(`CREATE INDEX IF NOT EXISTS ${table}_event_idx ON ${table}(event_id)`);
     }
     await seedPongal2027();
+    await replaceDraftEvents();
     // One registration per phone number per event (it used to be one per phone number overall).
     const uniques = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'event_registrations'::regclass AND contype = 'u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (phone)'`);
@@ -157,6 +158,10 @@ function createEvents(pool) {
   async function seedPongal2027() {
     const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'seeded_pongal_2027'").catch(() => ({ rows: [] }));
     if (done.rows.length) return;
+    await createPongal2027();
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('seeded_pongal_2027', TRUE) ON CONFLICT (key) DO NOTHING");
+  }
+  async function createPongal2027() {
     const exists = await pool.query("SELECT 1 FROM events WHERE short_name ILIKE 'pongal 2027%' OR name ILIKE '%pongal%2027%'");
     const src = (await pool.query(`SELECT * FROM events ORDER BY (name ILIKE '%diwali%') DESC, is_current DESC, id DESC LIMIT 1`)).rows[0];
     if (!exists.rows.length && src) {
@@ -185,7 +190,21 @@ function createEvents(pool) {
       } catch (err) { await client.query("ROLLBACK"); throw err; }
       finally { client.release(); }
     }
-    await pool.query("INSERT INTO site_settings(key, value) VALUES('seeded_pongal_2027', TRUE) ON CONFLICT (key) DO NOTHING");
+  }
+
+  // The live site already had draft events made by hand (e.g. a "Pongal Celebration 2027" duplicated
+  // from Diwali), so the setup above skipped Pongal. Pradeep (2026-12-07): remove those drafts and use
+  // the prepared Pongal 2027. Once: every event that is not current and has no registrations, orders
+  // or feedback (so not Diwali 2026) is deleted, then Pongal 2027 is created and made current.
+  async function replaceDraftEvents() {
+    const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'replaced_draft_events_2026_12'").catch(() => ({ rows: [] }));
+    if (done.rows.length) return;
+    await pool.query(`DELETE FROM events e WHERE NOT e.is_current
+      AND NOT EXISTS (SELECT 1 FROM event_registrations r WHERE r.event_id = e.id)
+      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.event_id = e.id)
+      AND NOT EXISTS (SELECT 1 FROM event_feedback f WHERE f.event_id = e.id)`);
+    await createPongal2027();
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('replaced_draft_events_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
   }
 
   const current = () => cache.get(currentId) || null;
