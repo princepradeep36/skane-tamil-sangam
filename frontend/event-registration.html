@@ -231,28 +231,10 @@
                     <div id="swishPaymentActions" class="hidden">
                       <p>Swish number: <strong id="savedSwishNumber"></strong></p>
                       <div class="pay-step">
-                        <p><span class="pay-step-num">1</span><strong>Pay with Swish.</strong> Tap <em>Pay with Swish</em> on your phone, or scan the QR code with the Swish app. Pay the exact amount shown.</p>
+                        <p><strong>Pay with Swish.</strong> On your phone, tap <em>Pay with Swish</em>: Swish opens with the amount and your reference number filled in. On a computer, tap <em>Show Swish QR code</em> and scan it with the Swish app on your phone.</p>
                         <button type="button" id="paySwishBtn" class="btn" style="background:#e61e6d;color:white;margin:.4rem .35rem 1rem;">Pay with Swish</button>
-                        <button type="button" id="showSwishQrBtn" class="btn btn-outline" style="margin:.4rem .35rem 1rem;">Open QR</button>
-                        <div id="inlineEventQrWrap" style="margin:1rem auto;max-width:320px;text-align:center;">
-                          <p style="margin:.25rem 0 .75rem;"><strong>Scan with Swish</strong></p>
-                          <div id="inlineEventQr" style="display:flex;justify-content:center;"></div>
-                          <p id="inlineEventQrAmount" style="margin:.75rem 0 0;"></p>
-                        </div>
-                      </div>
-                      <div class="pay-step">
-                        <p><span class="pay-step-num">2</span><strong>Take a screenshot.</strong> When Swish shows the payment is complete, take a screenshot of that confirmation screen.</p>
-                      </div>
-                      <div class="pay-step">
-                        <p><span class="pay-step-num">3</span><strong>Upload the screenshot.</strong> Come back to this page and choose the screenshot from your photos.</p>
-                        <label for="paymentProofInput" class="btn btn-outline" style="display:inline-block;cursor:pointer;margin:.4rem .35rem .6rem;">Choose screenshot</label>
-                        <input type="file" id="paymentProofInput" accept="image/*" style="display:none">
-                        <p id="paymentProofName" class="field-hint"></p>
-                        <img id="paymentProofPreview" class="hidden" alt="Selected payment screenshot" style="max-width:220px;max-height:320px;margin:.5rem auto;border:1px solid #e5e7eb;border-radius:8px;">
-                      </div>
-                      <div class="pay-step">
-                        <p><span class="pay-step-num">4</span><strong>Mark as Paid.</strong> This button turns on after you choose your screenshot. It sends the screenshot to the organisers with your registration.</p>
-                        <button type="button" id="markEventPaidBtn" class="btn" style="background:#16803a;color:white;margin:.4rem .35rem 1rem;" disabled>Mark as Paid</button>
+                        <button type="button" id="showSwishQrBtn" class="btn btn-outline" style="margin:.4rem .35rem 1rem;">Show Swish QR code</button>
+                        <p class="field-hint">Your registration is marked as paid when you open Swish, and your entrance QR code appears. We check every payment against our bank account, so please complete the payment in Swish.</p>
                       </div>
                     </div>
                     <p style="font-size:.9rem;">You can reopen your registration using your phone number and update your participant counts.</p>
@@ -501,7 +483,7 @@
             return `C${payee};${amountDue(registration)};${eventShort()} ${registration.ref_code || registration.id};0`;
         }
 
-        function showEventSwishQR(registration) {
+        function showEventSwishQR(registration, onClose) {
             document.querySelector('.qr-modal-overlay')?.remove();
             const overlay = document.createElement('div');
             overlay.className = 'qr-modal-overlay';
@@ -510,10 +492,12 @@
                 <p>Scan this QR code in Swish to pay <strong>${amountDue(registration)} kr</strong>.</p>
                 <p>Swish: <strong>${registration.swish_number}</strong></p>
                 <div id="eventQrCode"></div>
-                <button type="button" class="btn btn-outline" style="width:100%;margin-top:10px">Close</button>
+                <p class="field-hint">Message: ${eventShort()} ${registration.ref_code || registration.id}</p>
+                <button type="button" class="btn btn-outline" style="width:100%;margin-top:10px">Done</button>
             </div>`;
-            overlay.querySelector('button').onclick = () => overlay.remove();
-            overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+            const close = () => { overlay.remove(); if (onClose) onClose(); };
+            overlay.querySelector('button').onclick = close;
+            overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
             document.body.appendChild(overlay);
             const qr = document.getElementById('eventQrCode');
             if (typeof QRCode === 'undefined') {
@@ -521,15 +505,6 @@
                 return;
             }
             new QRCode(qr, {text:swishQrText(registration),width:256,height:256,correctLevel:QRCode.CorrectLevel.L});
-        }
-
-        function renderInlineEventQR(registration) {
-            const qr = document.getElementById('inlineEventQr');
-            const amount = document.getElementById('inlineEventQrAmount');
-            qr.innerHTML = '';
-            amount.textContent = `Amount to pay: ${amountDue(registration)} kr · Swish: ${registration.swish_number}`;
-            if (typeof QRCode === 'undefined') { qr.textContent = 'QR generator could not be loaded. Please use the Swish number shown above.'; return; }
-            new QRCode(qr, {text:swishQrText(registration),width:220,height:220,correctLevel:QRCode.CorrectLevel.L});
         }
 
         // Payment still to do: a fee, not yet paid, and a Swish number to pay to.
@@ -583,16 +558,13 @@
                 const paid = Number(registration.paid_amount) || 0;
                 const status = document.getElementById('savedPaymentStatus');
                 if (paid > 0) {
-                    status.innerHTML = `<div class="balance-note">You've already paid ${paid} kr. Because you added people, please pay the remaining <strong>${amountDue(registration)} kr</strong>.</div>Follow the 4 steps below: pay with Swish, take a screenshot, upload it, then tap Mark as Paid.`;
+                    status.innerHTML = `<div class="balance-note">You've already paid ${paid} kr. Because you added people, please pay the remaining <strong>${amountDue(registration)} kr</strong>.</div>Tap Pay with Swish below to pay the rest.`;
                 } else {
-                    status.textContent = 'Payment pending. Please follow the 4 steps below: pay with Swish, take a screenshot, upload it, then tap Mark as Paid.';
+                    status.textContent = 'Payment pending. Tap Pay with Swish below to pay.';
                 }
                 document.getElementById('savedSwishNumber').textContent = registration.swish_number; actions.classList.remove('hidden');
-                document.getElementById('paySwishBtn').onclick = () => { window.location.href = swishPaymentUrl(registration); };
-                document.getElementById('showSwishQrBtn').onclick = () => showEventSwishQR(registration);
-                document.getElementById('markEventPaidBtn').onclick = () => markEventRegistrationPaid(registration);
-                resetPaymentProof();
-                renderInlineEventQR(registration);
+                document.getElementById('paySwishBtn').onclick = () => openSwish(registration, 'app');
+                document.getElementById('showSwishQrBtn').onclick = () => openSwish(registration, 'qr');
             } else {
                 document.getElementById('savedPaymentStatus').textContent = 'Payment link will be shared soon.'; actions.classList.add('hidden');
             }
@@ -602,62 +574,6 @@
         updateCulturalActivityFields();
         updateEventPrice();
         updateSubmitState();
-
-        let paymentProofBlob = null;
-
-        function resetPaymentProof() {
-            paymentProofBlob = null;
-            document.getElementById('paymentProofInput').value = '';
-            document.getElementById('paymentProofName').textContent = '';
-            document.getElementById('paymentProofName').className = 'field-hint';
-            document.getElementById('paymentProofPreview').classList.add('hidden');
-            document.getElementById('markEventPaidBtn').disabled = true;
-        }
-
-        // Shrink large phone screenshots to a JPEG so the upload is small and fast.
-        function compressScreenshot(file) {
-            return new Promise((resolve, reject) => {
-                const url = URL.createObjectURL(file);
-                const img = new Image();
-                img.onload = () => {
-                    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-                    const canvas = document.createElement('canvas');
-                    canvas.width = Math.round(img.naturalWidth * scale);
-                    canvas.height = Math.round(img.naturalHeight * scale);
-                    const ctx = canvas.getContext('2d');
-                    ctx.fillStyle = '#fff';
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    URL.revokeObjectURL(url);
-                    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not read the image.')), 'image/jpeg', 0.8);
-                };
-                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file could not be opened as an image. Please choose a screenshot (JPG or PNG).')); };
-                img.src = url;
-            });
-        }
-
-        document.getElementById('paymentProofInput').addEventListener('change', async (e) => {
-            const file = e.target.files && e.target.files[0];
-            const hint = document.getElementById('paymentProofName');
-            const preview = document.getElementById('paymentProofPreview');
-            paymentProofBlob = null;
-            document.getElementById('markEventPaidBtn').disabled = true;
-            preview.classList.add('hidden');
-            if (!file) { hint.textContent = ''; return; }
-            hint.className = 'field-hint';
-            hint.textContent = 'Preparing screenshot...';
-            try {
-                paymentProofBlob = await compressScreenshot(file);
-                preview.src = URL.createObjectURL(paymentProofBlob);
-                preview.classList.remove('hidden');
-                hint.className = 'field-hint ok';
-                hint.textContent = `✓ Screenshot selected: ${file.name}. Now tap Mark as Paid.`;
-                document.getElementById('markEventPaidBtn').disabled = false;
-            } catch (err) {
-                hint.className = 'field-hint error';
-                hint.textContent = err.message;
-            }
-        });
 
         function showThankYou(registration) {
             document.querySelector('.qr-modal-overlay')?.remove();
@@ -669,7 +585,7 @@
             overlay.innerHTML = `<div class="qr-modal thanks-modal" role="dialog" aria-modal="true" aria-labelledby="thanksTitle">
                 <div class="thanks-lamps" aria-hidden="true">${eventEmoji}✨${eventEmoji}</div>
                 <h2 id="thanksTitle">Thank you${name ? ', ' + name : ''}!</h2>
-                <p>Your registration for <strong>Skåne Tamil Sangam ${escText(eventShort())}</strong> is complete and your payment is received.</p>
+                <p>Your registration for <strong>Skåne Tamil Sangam ${escText(eventShort())}</strong> is complete. Thank you for paying by Swish!</p>
                 ${registration.ref_code ? `<p>Your reference number: <strong style="font-family:ui-monospace,Menlo,Consolas,monospace;color:#0056b3">${escText(registration.ref_code)}</strong></p>` : ''}
                 <div class="spam-note">📧 A payment confirmation email is on its way. If it is not in your inbox, check your Spam / Junk folder and mark it as "Not spam".</div>
                 ${EVENT && EVENT.thanksHtml ? `<div class="thanks-extra">${EVENT.thanksHtml}</div>` : ''}
@@ -682,28 +598,29 @@
             overlay.querySelector('button').focus();
         }
 
-        async function markEventRegistrationPaid(registration) {
+        // Opening Swish marks the registration paid straight away (no screenshot); the organisers check
+        // the bank. The Swish details are worked out before the page updates to "paid".
+        async function openSwish(registration, how) {
             if (!registration || !registration.id) return;
-            if (!paymentProofBlob) { alert('Please upload a screenshot of your Swish payment first.'); return; }
-            if (!confirm(`Confirm that you have paid ${amountDue(registration)} kr by Swish?`)) return;
-            const btn = document.getElementById('markEventPaidBtn');
-            btn.disabled = true;
-            const originalText = btn.textContent;
-            btn.textContent = 'Uploading...';
+            const swishUrl = swishPaymentUrl(registration);
+            const pending = { ...registration };
+            const buttons = [document.getElementById('paySwishBtn'), document.getElementById('showSwishQrBtn')];
+            buttons.forEach(b => { b.disabled = true; });
             try {
-                const response = await fetch(`${API_BASE_URL}/event/registration/${registration.id}/pay`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: paymentProofBlob });
-                const data = await response.json().catch(() => ({ error: response.status === 413 ? 'The screenshot is too large. Please choose a smaller image.' : 'Could not update payment status.' }));
+                const response = await fetch(`${API_BASE_URL}/event/registration/${registration.id}/pay`, { method: 'PUT' });
+                const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(data.error || 'Could not update payment status.');
                 showSavedPayment(data.registration);
                 const statusMsg = document.getElementById('status-msg');
                 statusMsg.className = 'alert alert-success';
-                statusMsg.textContent = 'Thank you! Your screenshot was received and your registration is marked as paid. ✓';
-                showThankYou(data.registration || registration);
+                statusMsg.textContent = 'Your registration is marked as paid. Please complete the payment in Swish. ✓';
                 statusMsg.style.display = 'block';
+                if (how === 'qr') showEventSwishQR(pending, () => showThankYou(data.registration || registration));
+                else { showThankYou(data.registration || registration); window.location.href = swishUrl; }
             } catch (err) {
-                alert('Could not confirm payment: ' + err.message);
-                btn.disabled = false;
-                btn.textContent = originalText;
+                alert('Could not open the payment: ' + err.message);
+            } finally {
+                buttons.forEach(b => { b.disabled = false; });
             }
         }
 

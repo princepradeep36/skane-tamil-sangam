@@ -70,7 +70,7 @@ function paymentBlock(r) {
   if (r.payment_status === "PAID" || due <= 0) return "";
   if (!r.swish_number) return `<p><b>Payment:</b> ${due} kr. The payment details will be shared soon.</p>`;
   return `<p style="background:#fff8e6;border:1px solid #f4d48a;border-radius:12px;padding:12px 14px"><b>Amount to pay: ${due} kr</b><br>Swish number: <b>${esc(r.swish_number)}</b><br>Message: ${esc(eventInfo(r).short)} ${esc(refOf(r))}</p>
-<p>After paying, open <a href="${esc(bookingUrl(r))}">your booking</a>, upload the Swish screenshot and tap <b>Mark as Paid</b>.</p>`;
+<p>Open <a href="${esc(bookingUrl(r))}">your booking</a> and tap <b>Pay with Swish</b>: Swish opens with the amount and reference filled in.</p>`;
 }
 
 const seeYou = e => e.when ? `<p>See you on ${esc(e.when)}!</p>` : "";
@@ -101,7 +101,7 @@ ${paymentBlock(r)}${button("Pay for my registration", bookingUrl(r))}`, r) }; },
     html: layout("Payment reminder", `<p>Vanakkam ${esc(r.first_name)},</p>
 <p>This is a friendly reminder that the payment for your ${esc(e.short)} registration (reference <b>${esc(refOf(r))}</b>) is still pending.</p>
 ${paymentBlock(r)}${button("Pay now", bookingUrl(r))}
-<p>If you have already paid, please upload your Swish screenshot and tap Mark as Paid on the registration page so we can confirm it.</p>`, r) }; },
+<p>If you have already paid, you can ignore this email. We check every payment against our bank account.</p>`, r) }; },
   // Admin-written message. {first_name}, {amount_due} and {registration_id} are filled in per person.
   CUSTOM: (r, custom) => {
     const fill = s => String(s || "").replace(/\{first_name\}/g, r.first_name).replace(/\{amount_due\}/g, String(amountDue(r))).replace(/\{registration_id\}/g, String(refOf(r))).replace(/\{reference\}/g, String(refOf(r)));

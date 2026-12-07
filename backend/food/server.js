@@ -1077,21 +1077,25 @@ async function saveRegistrationEdit(req, res, byAdmin) {
 
 // Customer payment confirmation, matching the existing Click2Eat food-payment flow.
 // This records the customer's confirmation; it is not a bank-side Swish verification.
-// The request body is the Swish payment screenshot (raw image bytes), which admins can view.
+// The request body may be a Swish payment screenshot (raw image bytes, older pages), which admins can view.
 function imageContentType(buf) {
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (buf.length > 12 && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return 'image/webp';
   return null;
 }
+// Opening Swish (Pay with Swish, or showing the Swish QR code) marks the registration paid straight
+// away; no screenshot is needed (Pradeep, 2026-12-07). Admins check the bank and can set it back to
+// unpaid on Event Registrations. Older pages may still send a screenshot, which is then kept.
 app.put("/event/registration/:id/pay", express.raw({ type: 'image/*', limit: '5mb' }), async (req, res) => {
   if (events.isOver()) return res.status(423).json({ error: EVENT_OVER_MESSAGE });
-  const image = Buffer.isBuffer(req.body) ? req.body : null;
+  const image = Buffer.isBuffer(req.body) && req.body.length ? req.body : null;
   const contentType = image && imageContentType(image);
-  if (!contentType) return res.status(400).json({ error: "Please upload a screenshot of your Swish payment (JPG, PNG or WebP) before marking as paid." });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const before = await client.query("SELECT payment_status, paid_amount, total_amount FROM event_registrations WHERE id=$1 FOR UPDATE", [req.params.id]);
+    const alreadyPaid = before.rows[0] && before.rows[0].payment_status === 'PAID' && Number(before.rows[0].paid_amount) >= Number(before.rows[0].total_amount);
     const result = await client.query(
       `UPDATE event_registrations
        SET payment_status='PAID', paid_amount=GREATEST(paid_amount, total_amount), updated_at=CURRENT_TIMESTAMP
@@ -1099,12 +1103,13 @@ app.put("/event/registration/:id/pay", express.raw({ type: 'image/*', limit: '5m
       [req.params.id, events.currentEventId()]
     );
     if (!result.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: "Registration not found" }); }
-    await client.query(`INSERT INTO event_payment_proofs(registration_id,content_type,image) VALUES($1,$2,$3)
+    if (contentType) await client.query(`INSERT INTO event_payment_proofs(registration_id,content_type,image) VALUES($1,$2,$3)
       ON CONFLICT (registration_id) DO UPDATE SET content_type=EXCLUDED.content_type, image=EXCLUDED.image, uploaded_at=CURRENT_TIMESTAMP`,
       [result.rows[0].id, contentType, image]);
     const saved = await registrationWithSwish(client, result.rows[0].id);
     await client.query('COMMIT');
     res.json({ success: true, registration: saved });
+    if (alreadyPaid) return; // tapped Pay with Swish again: no second confirmation
     notify.forRegistration(saved.id, 'PAYMENT_RECEIVED');
     mailer.sendToRegistration(saved, 'PAYMENT_RECEIVED');
     if (wa.confirmationsOn()) wa.sendTemplate(saved, 'PAYMENT_RECEIVED');

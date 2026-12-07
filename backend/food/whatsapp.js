@@ -28,10 +28,10 @@ function paymentBlock(r) {
 📱 *Swish:* ${r.swish_number || "will be shared soon"}
 📝 *Message:* ${short(r)} ${refOf(r)}
 
-👉 *Pay & confirm here:*
+👉 *Pay here:*
 ${bookingUrl(r)}
 
-After paying, upload your Swish screenshot and tap *Mark as Paid*. ✅`;
+Tap *Pay with Swish* on that page: Swish opens with the amount and reference filled in. ✅`;
 }
 
 function message(r, sentence, note) {
@@ -48,7 +48,7 @@ ${note}` : ""}
 ${FOOTER(r)}`;
 }
 
-const ALREADY_PAID_NOTE = "💡 *Already paid?* Please open the link above, upload your payment screenshot on the event registration page and tap *Mark as Paid*, so we can confirm it.";
+const ALREADY_PAID_NOTE = "💡 *Already paid?* Then you can ignore this message. We check every payment against our bank account.";
 
 const MESSAGES = {
   PAYMENT_OPEN: r => message(r, `Payment for ${short(r)} is now open.`),

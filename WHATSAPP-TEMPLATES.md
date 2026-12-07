@@ -26,7 +26,7 @@ Registration number: {{2}}
 Participants: {{3}}
 Registration fee: {{4}} kr
 
-You can view your booking, pay and upload your Swish screenshot at https://skanetamilsangam.duckdns.org/event-registration.html using your phone number.
+You can view your booking and pay with Swish at https://skanetamilsangam.duckdns.org/event-registration.html using your phone number.
 
 See you at the event!
 ```
@@ -59,9 +59,9 @@ Vanakkam {{1}}, a friendly reminder that the payment for your Skåne Tamil Sanga
 Amount to pay: {{3}} kr
 Swish number: {{4}}
 
-Please write your registration number in the Swish message. After paying, open https://skanetamilsangam.duckdns.org/event-registration.html, find your booking with your phone number, upload the Swish screenshot and tap Mark as Paid.
+Open https://skanetamilsangam.duckdns.org/event-registration.html, find your booking with your phone number and tap Pay with Swish.
 
-If you have already paid, please upload your screenshot so we can confirm it. Thank you!
+If you have already paid, you can ignore this message. Thank you!
 ```
 
 Sample values: `Anu`, `12`, `260`, `1234567890`
@@ -77,7 +77,7 @@ Vanakkam {{1}}! Payment for the Skåne Tamil Sangam event is now open. Please pa
 Amount to pay: {{3}} kr
 Swish number: {{4}}
 
-Please write your registration number in the Swish message. After paying, open https://skanetamilsangam.duckdns.org/event-registration.html, find your booking with your phone number, upload the Swish screenshot and tap Mark as Paid.
+Open https://skanetamilsangam.duckdns.org/event-registration.html, find your booking with your phone number and tap Pay with Swish.
 ```
 
 Sample values: `Anu`, `12`, `260`, `1234567890`

@@ -80,7 +80,7 @@ th{background:#f8fafc}
     <h2>Automatic emails</h2>
     <p class="hint" style="font-size:.9rem;margin:0">These are sent on their own, no action needed:<br>
       • <b>Registration confirmed</b>: when a family registers, with their details and how to pay.<br>
-      • <b>Payment received</b>: when a family uploads their Swish screenshot and taps Mark as Paid.</p>
+      • <b>Payment received</b>: when a family taps Pay with Swish (or opens the Swish QR code) on their booking. Check the bank and set it back to unpaid on Event Registrations if no money arrived.</p>
   </div>
 
   <div class="card">
@@ -417,10 +417,9 @@ A gentle reminder to complete your *registration payment* if you haven't already
 1️⃣ Open the registration page:
 https://skanetamilsangam.duckdns.org/event-registration.html
 2️⃣ Enter your phone number under *Find Booking*
-3️⃣ Pay by Swish: your amount and Swish number are shown there
-4️⃣ Upload your Swish screenshot and tap *Mark as Paid* ✅
+3️⃣ Tap *Pay with Swish*: Swish opens with your amount and reference filled in ✅
 
-💡 _Already paid?_ Please upload your payment screenshot on the event registration page (step 1–2 above) and tap *Mark as Paid*, so we can confirm it. 🙏
+💡 _Already paid?_ Then you can ignore this message. We check every payment against our bank account. 🙏
 
 ${ev.date ? `📅 ${new Date(ev.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${new Date(ev.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}${ev.timeText ? ` · ${ev.timeText}` : ''}` : ''}${ev.venue ? `
 📍 ${ev.venue}` : ''}
