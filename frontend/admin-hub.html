@@ -151,12 +151,6 @@
                             Dashboard</button></li>
                     <li><button class="nav-btn" id="btn-members" onclick="showSection('members')">👥 Members
                             Registry</button></li>
-                    <li><button class="nav-btn" id="btn-events" onclick="showSection('events')">🎟️
-                            Registrations</button></li>
-                    <li><button class="nav-btn" id="btn-expenses" onclick="showSection('expenses')">💰 Budget &
-                            Expenses</button></li>
-                    <li><button class="nav-btn" id="btn-tasks" onclick="showSection('tasks')">✅ Organization
-                            Checklist</button></li>
                 </ul>
 
                 <div class="text-muted"
@@ -198,7 +192,7 @@
                     </div>
                 </header>
 
-                <div class="grid grid-3" style="margin-bottom: 3.5rem;">
+                <div class="grid grid-2" style="margin-bottom: 3.5rem;">
                     <div class="card admin-card-clickable" onclick="showSection('members')"
                         style="padding: 2.5rem; border-bottom: 4px solid var(--primary);">
                         <div style="font-size: 2.5rem; margin-bottom: 1rem;">👥</div>
@@ -206,20 +200,13 @@
                         <p class="text-muted" style="font-size: 0.95rem;">Manage the community directory and member
                             data.</p>
                     </div>
-                    <div class="card admin-card-clickable" onclick="showSection('events')"
-                        style="padding: 2.5rem; border-bottom: 4px solid var(--secondary);">
+                    <a class="card admin-card-clickable" href="food/admin.html"
+                        style="padding: 2.5rem; border-bottom: 4px solid var(--secondary); text-decoration: none; display: block;">
                         <div style="font-size: 2.5rem; margin-bottom: 1rem;">🎟️</div>
-                        <h3 class="text-primary" style="margin-bottom: 0.5rem;">Event Bookings</h3>
-                        <p class="text-muted" style="font-size: 0.95rem;">Track participant registrations for upcoming
-                            festivals.</p>
-                    </div>
-                    <div class="card admin-card-clickable" onclick="showSection('expenses')"
-                        style="padding: 2.5rem; border-bottom: 4px solid #10b981;">
-                        <div style="font-size: 2.5rem; margin-bottom: 1rem;">💰</div>
-                        <h3 class="text-primary" style="margin-bottom: 0.5rem;">Budgeting</h3>
-                        <p class="text-muted" style="font-size: 0.95rem;">Review financials and monitor event
-                            expenditure.</p>
-                    </div>
+                        <h3 class="text-primary" style="margin-bottom: 0.5rem;">Event Admin</h3>
+                        <p class="text-muted" style="font-size: 0.95rem;">Registrations, payments, Click2Eat and games
+                            for the current event.</p>
+                    </a>
                 </div>
 
                 <div class="card"
@@ -255,42 +242,6 @@
                 </div>
             </section>
 
-            <!-- Registrations (Events) Section -->
-            <section id="section-events" class="hidden animate-fade-in">
-                <div class="section-header"
-                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3rem;">
-                    <div>
-                        <h2 class="text-primary" style="font-size: 2.5rem;">Event Bookings</h2>
-                        <p class="text-muted">Monitor registrations and participant details for active events.</p>
-                    </div>
-                    <button class="btn btn-outline" id="back-to-events" onclick="loadEvents()" style="display: none;">←
-                        Back to Grid</button>
-                </div>
-
-                <div id="events-view">
-                    <div class="grid grid-3" id="event-list-grid"></div>
-                </div>
-
-                <div id="registration-detail-view" class="hidden">
-                    <h3 id="current-event-name" class="text-primary"
-                        style="margin-bottom: 2rem; font-size: 1.75rem; border-left: 5px solid var(--primary); padding-left: 1rem;">
-                        Event Title</h3>
-                    <div class="table-wrap">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Participant</th>
-                                    <th>Contact Info</th>
-                                    <th>Group Details</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody id="event-detail-list"></tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-
             <!-- Security Section -->
             <section id="section-security" class="hidden animate-fade-in">
                 <div class="section-header" style="margin-bottom: 3rem;">
@@ -319,19 +270,6 @@
                 </div>
             </section>
 
-            <!-- Placeholder for other sections -->
-            <section id="section-expenses" class="hidden">
-                <div class="section-header" style="margin-bottom: 3rem;">
-                    <h2 class="text-primary" style="font-size: 2.5rem;">Budget Manager</h2>
-                    <p class="text-muted">Financial tools are currently being integrated. Check back soon.</p>
-                </div>
-            </section>
-            <section id="section-tasks" class="hidden">
-                <div class="section-header" style="margin-bottom: 3rem;">
-                    <h2 class="text-primary" style="font-size: 2.5rem;">Organization Checklist</h2>
-                    <p class="text-muted">Task management system coming soon.</p>
-                </div>
-            </section>
 
         </main>
     </div>
@@ -340,13 +278,7 @@
         const API_BASE_URL = '/api';
         let events = [];
 
-        async function init() {
-            try {
-                const resp = await siteAuthFetch(`${API_BASE_URL}/admin/events`);
-                events = await resp.json();
-            } catch (err) { console.error(err); }
-            showSection('dashboard');
-        }
+        function init() { showSection('dashboard'); }
 
         function showSection(sectionId) {
             document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
@@ -359,7 +291,6 @@
             if (btn) btn.classList.add('active');
 
             if (sectionId === 'members') loadMembers();
-            if (sectionId === 'events') loadEvents();
         }
 
         async function loadMembers() {
@@ -377,51 +308,6 @@
                     </tr>
                 `).join('');
             } catch (err) { list.innerHTML = '<tr><td colspan="4" style="color:red; text-align:center;">Failed to load members.</td></tr>'; }
-        }
-
-        async function loadEvents() {
-            document.getElementById('events-view').classList.remove('hidden');
-            document.getElementById('registration-detail-view').classList.add('hidden');
-            document.getElementById('back-to-events').style.display = 'none';
-            const grid = document.getElementById('event-list-grid');
-            grid.innerHTML = events.map(e => `
-                <div class="card admin-card-clickable" onclick="viewRegistrations(${e.id}, '${e.event_name}')" style="padding: 2.5rem; border-right: 8px solid var(--primary);">
-                    <div style="font-size: 0.8rem; font-weight: 800; color: var(--primary); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.5rem;">Event</div>
-                    <h3 class="text-primary-dark" style="margin-bottom: 0.75rem; font-size: 1.4rem;">${e.event_name}</h3>
-                    <div style="color: var(--muted); font-weight: 700;">📅 ${new Date(e.event_date).toLocaleDateString()}</div>
-                    <div style="margin-top: 2rem; font-weight: 800; font-size: 0.85rem; color: var(--primary); display: flex; align-items: center; gap: 0.5rem;">VIEW REGISTRATIONS →</div>
-                </div>
-            `).join('');
-        }
-
-        async function viewRegistrations(eventId, eventName) {
-            document.getElementById('events-view').classList.add('hidden');
-            document.getElementById('registration-detail-view').classList.remove('hidden');
-            document.getElementById('back-to-events').style.display = 'block';
-            document.getElementById('current-event-name').textContent = eventName;
-            const list = document.getElementById('event-detail-list');
-            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:3rem;">Fetching bookings...</td></tr>';
-            try {
-                const response = await siteAuthFetch(`${API_BASE_URL}/admin/registrations/${eventId}`);
-                const regs = await response.json();
-                list.innerHTML = regs.map(r => `
-                    <tr>
-                        <td><div style="font-weight: 800; font-size: 1rem;">${r.first_name} ${r.last_name}</div><div style="font-size: 0.85rem; color: var(--muted);">${r.email}</div></td>
-                        <td><div style="font-weight: 700;">${r.phone}</div><div style="font-size: 0.85rem; color: #25D366; font-weight: 700;">WhatsApp: ${r.whatsapp}</div></td>
-                        <td>
-                            <div style="display: flex; gap: 1rem; align-items: center;">
-                                <div title="Adults" style="background:#f1f5f9; padding: 4px 10px; border-radius: 4px; font-weight: 800; font-size: 0.8rem;">${r.adults_count}A</div>
-                                <div title="Kids 6-12" style="background:#f1f5f9; padding: 4px 10px; border-radius: 4px; font-weight: 800; font-size: 0.8rem;">${r.kids_6_12_count}K</div>
-                                <div title="Kids < 6" style="background:#f1f5f9; padding: 4px 10px; border-radius: 4px; font-weight: 800; font-size: 0.8rem;">${r.kids_below_6_count}I</div>
-                            </div>
-                        </td>
-                        <td>
-                            ${r.volunteer_interest ? '<span class="card-tag" style="background:#e6fcf5; color:#0ca678; margin-right:5px; margin:0;">Volunteer</span>' : ''}
-                            ${r.cultural_interest ? '<span class="card-tag" style="background:#fff4e6; color:#f76707; margin:0;">Cultural</span>' : ''}
-                        </td>
-                    </tr>
-                `).join('');
-            } catch (err) { list.innerHTML = '<tr><td colspan="4" style="text-align:center; color:red;">Failed to load detail.</td></tr>'; }
         }
 
         function logout() { localStorage.clear(); window.location.href = 'login.html'; }

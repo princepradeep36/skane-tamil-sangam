@@ -277,32 +277,6 @@ app.get('/api/admin/members', requireAdmin, async (req, res) => {
     }
 });
 
-// 2.1 Admin: Get all events
-app.get('/api/admin/events', requireAdmin, async (req, res) => {
-    try {
-        const result = await pool.query('SELECT * FROM events ORDER BY event_date DESC');
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// 2.2 Admin: Get registrations for a specific event
-app.get('/api/admin/registrations/:eventId', requireAdmin, async (req, res) => {
-    const { eventId } = req.params;
-    try {
-        const query = (eventId === 'all' || !eventId)
-            ? 'SELECT * FROM event_registrations ORDER BY registration_date DESC'
-            : 'SELECT * FROM event_registrations WHERE event_id = $1 ORDER BY registration_date DESC';
-
-        const params = (eventId === 'all' || !eventId) ? [] : [eventId];
-        const result = await pool.query(query, params);
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // 3. CMS: Fetch content for a page
 app.get('/api/content/:page', async (req, res) => {
     const { page } = req.params;
