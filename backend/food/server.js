@@ -1,12 +1,9 @@
 require("dotenv").config();
 const express = require("express");
-const bodyParser = require("body-parser");
-const cors = require("cors");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const pool = require("./db");
-const initializeDatabase = require("./init-db");
 const mailer = require("./mailer");
 const wa = require("./whatsapp");
 const { validBookingKey, bookingUrl, sweetsPassUrl, readSweetsPass } = require("./booking-link");
@@ -27,13 +24,7 @@ const app = express();
 const events = createEvents(pool);
 const notify = createNotifications({ pool, events, normalizePhone: v => normalizeInternationalPhone(v), bookingUrl, sweetsPassUrl });
 
-app.use(cors({
-  origin: "*",
-  methods: ["GET", "POST", "PUT", "DELETE"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Event-Id"]
-}));
-
-app.use(bodyParser.json());
+app.use(express.json());
 
 function authenticateToken(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -1554,8 +1545,7 @@ const ensureFeedbackTable = registerFeedback(app, { pool, requireVendor, require
 events.register(app, { requirePerm, imageContentType, express });
 registerEventData(app, { pool, requireAdmin, events });
 
-initializeDatabase()
-  .then(() => ensureEventRegistrationLifecycle())
+ensureEventRegistrationLifecycle()
   .then(() => mailer.ensureEmailLog())
   .then(() => ensureConnectionTables())
   .then(() => ensureClueTables())

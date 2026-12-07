@@ -1,12 +1,10 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
 const bcrypt = require('bcrypt');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('./db');
-const initializeDatabase = require('./init-db');
 const { encryptData, decryptData } = require('./encryption');
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -14,8 +12,6 @@ if (!JWT_SECRET) throw new Error('JWT_SECRET environment variable is required');
 
 const app = express();
 app.use(express.json());
-app.use(cors());
-app.use(express.static('public'));
 
 function authenticateToken(req,res,next){
   const h=req.headers.authorization;
@@ -342,178 +338,12 @@ app.post('/api/admin/content/update', requireAdmin, async (req, res) => {
     }
 });
 
-// 5. Event Registration: Submit Registration
-app.post('/api/event/register', async (req, res) => {
-    const {
-        eventId, firstName, lastName, email, phone, whatsapp,
-        adultsCount, kids6to12Count, kidsBelow6Count,
-        volunteerInterest, culturalInterest, photoConsent
-    } = req.body;
-
-    try {
-        const query = `
-            INSERT INTO event_registrations 
-            (event_id, first_name, last_name, email, phone, whatsapp, adults_count, kids_6_12_count, kids_below_6_count, volunteer_interest, cultural_interest, photo_consent) 
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        `;
-        await pool.query(query, [
-            eventId || null, firstName, lastName, email, phone, whatsapp,
-            adultsCount || 0, kids6to12Count || 0, kidsBelow6Count || 0,
-            volunteerInterest || false, culturalInterest || false, photoConsent || false
-        ]);
-
-        res.status(201).json({ message: "Registration successful!" });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: "Failed to submit registration" });
-    }
-});
-
-// 5.1 Event Registration: Lookup by Phone
-app.get('/api/event/registration/:phone', async (req, res) => {
-    try {
-        const { phone } = req.params;
-        const result = await pool.query('SELECT * FROM event_registrations WHERE phone = $1 OR whatsapp = $1 ORDER BY registration_date DESC LIMIT 1', [phone]);
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: "No registration found for this phone number" });
-        }
-        res.json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// 5.2 Event Registration: Update
-app.put('/api/event/registration/:id', async (req, res) => {
-    const { id } = req.params;
-    const {
-        firstName, lastName, email, phone, whatsapp,
-        adultsCount, kids6to12Count, kidsBelow6Count,
-        volunteerInterest, culturalInterest, photoConsent
-    } = req.body;
-
-    try {
-        const query = `
-            UPDATE event_registrations 
-            SET first_name = $1, last_name = $2, email = $3, phone = $4, whatsapp = $5, 
-                adults_count = $6, kids_6_12_count = $7, kids_below_6_count = $8, 
-                volunteer_interest = $9, cultural_interest = $10, photo_consent = $11
-            WHERE id = $12
-        `;
-        await pool.query(query, [
-            firstName, lastName, email, phone, whatsapp,
-            adultsCount, kids6to12Count, kidsBelow6Count,
-            volunteerInterest, culturalInterest, photoConsent,
-            id
-        ]);
-        res.json({ message: "Registration updated successfully!" });
-    } catch (err) {
-        res.status(500).json({ error: "Failed to update registration" });
-    }
-});
-
-// 5.3 Event Registration: Cancel
-app.delete('/api/event/registration/:id', async (req, res) => {
-    try {
-        await pool.query('DELETE FROM event_registrations WHERE id = $1', [req.params.id]);
-        res.json({ message: "Registration cancelled" });
-    } catch (err) {
-        res.status(500).json({ error: "Failed to cancel registration" });
-    }
-});
-
-
-// 6. Admin: Management - Expenses
-app.get('/api/admin/expenses/:eventId', requireAdmin, async (req, res) => {
-    const { eventId } = req.params;
-    try {
-        const query = (eventId === 'all')
-            ? 'SELECT * FROM event_expenses ORDER BY expense_date DESC'
-            : 'SELECT * FROM event_expenses WHERE event_id = $1 ORDER BY expense_date DESC';
-        const params = (eventId === 'all') ? [] : [eventId];
-        const result = await pool.query(query, params);
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.post('/api/admin/expenses', requireAdmin, async (req, res) => {
-    const { event_id, description, amount, category, expense_date } = req.body;
-    try {
-        const query = `INSERT INTO event_expenses (event_id, description, amount, category, expense_date) 
-                       VALUES ($1, $2, $3, $4, $5) RETURNING *`;
-        const result = await pool.query(query, [event_id, description, amount, category, expense_date || new Date()]);
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.delete('/api/admin/expenses/:id', requireAdmin, async (req, res) => {
-    try {
-        await pool.query('DELETE FROM event_expenses WHERE id = $1', [req.params.id]);
-        res.json({ message: "Expense deleted" });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// 7. Admin: Management - Tasks
-app.get('/api/admin/tasks/:eventId', requireAdmin, async (req, res) => {
-    const { eventId } = req.params;
-    try {
-        const query = (eventId === 'all')
-            ? 'SELECT * FROM event_tasks ORDER BY due_date ASC'
-            : 'SELECT * FROM event_tasks WHERE event_id = $1 ORDER BY due_date ASC';
-        const params = (eventId === 'all') ? [] : [eventId];
-        const result = await pool.query(query, params);
-        res.json(result.rows);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.post('/api/admin/tasks', requireAdmin, async (req, res) => {
-    const { event_id, task_name, due_date, priority } = req.body;
-    try {
-        const query = `INSERT INTO event_tasks (event_id, task_name, due_date, priority) 
-                       VALUES ($1, $2, $3, $4) RETURNING *`;
-        const result = await pool.query(query, [event_id, task_name, due_date, priority || 'Medium']);
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.patch('/api/admin/tasks/:id', requireAdmin, async (req, res) => {
-    const { status } = req.body;
-    try {
-        const result = await pool.query('UPDATE event_tasks SET status = $1 WHERE id = $2 RETURNING *', [status, req.params.id]);
-        res.json(result.rows[0]);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-app.delete('/api/admin/tasks/:id', requireAdmin, async (req, res) => {
-    try {
-        await pool.query('DELETE FROM event_tasks WHERE id = $1', [req.params.id]);
-        res.json({ message: "Task deleted" });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-
 const PORT = process.env.PORT || 3001;
 // Columns added after the first release, so older databases are brought up to date on every start.
 async function ensureMemberColumns() {
   await pool.query(`ALTER TABLE members ADD COLUMN IF NOT EXISTS phone TEXT`);
 }
 
-initializeDatabase()
-  .then(() => ensureMemberColumns())
+ensureMemberColumns()
   .then(() => app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`)))
   .catch(err => { console.error('Failed to initialize database:', err); process.exit(1); });

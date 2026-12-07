@@ -4,7 +4,7 @@
 // registration, payments and admin pages behave the same in the app. The only thing kept on
 // the phone is a small "You're offline" page (and the app icon), shown when there is no
 // internet at all. Bump VERSION if offline.html or the icons change.
-const VERSION = 'sts-app-v1';
+const VERSION = 'sts-app-v2';
 const OFFLINE_URL = '/offline.html';
 const KEEP = [OFFLINE_URL, '/icons/icon-192.png'];
 
