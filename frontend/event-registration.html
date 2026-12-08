@@ -600,6 +600,9 @@
 
         // Opening Swish marks the registration paid straight away (no screenshot); the organisers check
         // the bank. The Swish details are worked out before the page updates to "paid".
+        function isPhone() {
+            return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+        }
         async function openSwish(registration, how) {
             if (!registration || !registration.id) return;
             const swishUrl = swishPaymentUrl(registration);
@@ -615,7 +618,8 @@
                 statusMsg.className = 'alert alert-success';
                 statusMsg.textContent = 'Your registration is marked as paid. Please complete the payment in Swish. ✓';
                 statusMsg.style.display = 'block';
-                if (how === 'qr') showEventSwishQR(pending, () => showThankYou(data.registration || registration));
+                // A computer can't open the Swish app: show the QR code to scan with the phone instead.
+                if (how === 'qr' || !isPhone()) showEventSwishQR(pending, () => showThankYou(data.registration || registration));
                 else { showThankYou(data.registration || registration); window.location.href = swishUrl; }
             } catch (err) {
                 alert('Could not open the payment: ' + err.message);
