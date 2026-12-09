@@ -530,7 +530,7 @@
             }
             const ref = String(registration.ref_code || '').replace(/[<>&"']/g, '');
             badge.hidden = !ref;
-            badge.innerHTML = `<span style="font-size:.85rem;color:#555">Your reference number</span><strong style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.35rem;color:#0056b3;letter-spacing:.5px">${ref}</strong><span style="font-size:.8rem;color:#666;flex-basis:100%">Use it for your Swish message, your food orders and any questions to the Sangam.</span>`;
+            badge.innerHTML = `<span style="font-size:.85rem;color:#555">Registration no#</span><strong style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.35rem;color:#0056b3;letter-spacing:.5px">${ref}</strong><span style="font-size:.8rem;color:#666;flex-basis:100%">Use it for your Swish message, your food orders and any questions to the Sangam.</span>`;
         }
         // Once the registration is paid, the family's QR code (shown at the entrance) is generated here.
         function showEntryPass(registration) {

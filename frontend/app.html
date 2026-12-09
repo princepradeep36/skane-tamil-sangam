@@ -106,9 +106,10 @@
         .foot { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 18px; }
         .foot a { color: var(--muted); }
         .ref { font-family: ui-monospace, Menlo, Consolas, monospace; color: #0056b3; font-weight: 800; }
+        .status b.ref, .order b.ref, .v b.ref { display: inline; } /* "1001 · Name" on one line (.status b is a block title) */
 
         /* Notifications: bell in the header, list in a sheet */
-        .top .brand b, .top .brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .top .brand b, .top .brand span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* block, so long text is cut with … instead of running under the bell */
         .top .brand b { font-size: 1.02rem; }
         .top .me { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; padding: 8px 12px; }
         .bell { position: relative; background: rgba(255, 255, 255, .16); border: 0; color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 1.2rem; cursor: pointer; flex: none; display: flex; align-items: center; justify-content: center; }
@@ -340,8 +341,8 @@
             const kids = Number(reg.kids6to12 || 0) + Number(reg.kidsUnder6 || 0);
             if (kids) people.push(`${kids} kid${kids === 1 ? '' : 's'}`);
             status = paid
-                ? `<div class="status ok"><span class="ico">✅</span><div><b>You're registered and paid</b><span class="muted">${reg.refCode ? `<b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')}${reg.checkedIn ? ' · checked in' : ''}</span></div></div>`
-                : `<div class="status warn"><span class="ico">⏳</span><div><b>Registered, payment pending</b><span class="muted">${reg.refCode ? `<b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')} · ${kr(reg.amountDue || reg.total)} to pay</span></div></div>`;
+                ? `<div class="status ok"><span class="ico">✅</span><div><b>You're registered and paid</b><span class="muted">${reg.refCode ? `Reg no.# <b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')}${reg.checkedIn ? ' · checked in' : ''}</span></div></div>`
+                : `<div class="status warn"><span class="ico">⏳</span><div><b>Registered, payment pending</b><span class="muted">${reg.refCode ? `Reg no.# <b class="ref">${esc(reg.refCode)}</b> · ` : ''}${esc(reg.name)} · ${people.join(', ')} · ${kr(reg.amountDue || reg.total)} to pay</span></div></div>`;
             buttons = `<div class="btns">
                 ${reg.passUrl ? `<a class="btn gold" href="${esc(reg.passUrl)}">🎟️ My QR code</a>` : `<span class="btn ghost" style="cursor:default;opacity:.75">🎟️ QR code after payment</span>`}
                 <a class="btn ${paid ? 'ghost' : 'primary'}" href="${esc(reg.bookingUrl)}">${paid ? 'View booking' : '💳 Pay now'}</a></div>`;
@@ -378,7 +379,7 @@
         const name = data.registration ? data.registration.name : (data.member.firstName || '');
         const q = `phone=${encodeURIComponent(phone)}&name=${encodeURIComponent(name)}`;
         const list = orders.length ? `<ul class="orders">${orders.map(o => `<li>
-                <div class="v"><b>${esc(o.vendor)}</b><span class="muted"><b class="ref">${esc(o.order_code || ('#' + o.id))}</b> · ${o.items} item${o.items === 1 ? '' : 's'} · ${esc(o.delivery_status || 'Pending')}</span></div>
+                <div class="v"><b>${esc(o.vendor)}</b><span class="muted">Order No.# <b class="ref">${esc(o.order_code || ('#' + o.id))}</b> · ${o.items} item${o.items === 1 ? '' : 's'} · ${esc(o.delivery_status || 'Pending')}</span></div>
                 <span class="chip ${o.payment_status === 'PAID' ? 'paid' : 'unpaid'}">${o.payment_status === 'PAID' ? 'Paid' : 'Unpaid'}</span>
                 <span class="amt">${kr(o.total)}</span></li>`).join('')}</ul>`
             : `<p class="muted" style="margin:0">No food orders yet.</p>`;

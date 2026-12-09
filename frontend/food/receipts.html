@@ -227,7 +227,7 @@
           card.className = "receipt-card";
           card.innerHTML = `
           <div class="vendor-name" style="display:flex; justify-content:space-between; align-items:center;">
-             <span><span class="order-no">${order.order_code || ('#' + order.id)}</span><br>${order.vendor}</span>
+             <span><span class="order-no">Order No.# ${order.order_code || order.id}</span><br>${order.vendor}</span>
              <span class="status-badge" style="background:${statusBg}; color:${statusColor};">${statusText}</span>
           </div>
           <div id="items_${order.id}" style="min-height: 40px;">

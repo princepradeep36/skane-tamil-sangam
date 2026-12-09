@@ -404,7 +404,7 @@
                     const swishNum = vendorDetails ? vendorDetails.swish : '';
 
                     card.innerHTML = `
-          <div class="order-no">Order ${order.order_code || ('#' + order.id)}</div>
+          <div class="order-no">Order No.# ${order.order_code || order.id}</div>
           <div class="vendor-name">${order.vendor}</div>
           <div style="font-size:0.85rem; color:#666; margin-bottom:10px;">Swish: ${swishNum}</div>
           
@@ -620,7 +620,7 @@
             card.querySelectorAll('.qty button, .remove-btn, .add-item').forEach(el => { el.disabled = true; });
             card.querySelectorAll('.edit-hint').forEach(el => { el.hidden = true; });
             const actions = card.querySelector('.payment-actions');
-            actions.innerHTML = `<div class="paid-note">✅ <b>Paid</b> · order <b>${orderCode[orderId] || ("#" + orderId)}</b>. Show your Swish payment at the stall to collect your order.
+            actions.innerHTML = `<div class="paid-note">✅ <b>Paid</b> · Order No.# <b>${orderCode[orderId] || orderId}</b>. Show your Swish payment at the stall to collect your order.
                 <br><a href="receipts.html?phone=${encodeURIComponent(document.getElementById('phone').value)}">View receipts</a></div>`;
         }
     </script>
