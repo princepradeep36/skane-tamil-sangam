@@ -77,6 +77,7 @@ const code = new URLSearchParams(location.search).get('pass') || '';
     const boxes = `${p.boxes} return gift${p.boxes === 1 ? '' : 's'}`;
     // What Click2Eat sells at this event: the same QR code is shown at the stalls to collect pre-orders.
     const foodWord = { FOOD: 'food', SNACKS: 'snacks' }[ev.menuMode] || 'food and snacks';
+    const food = ev.menuMode !== 'NONE'; // events without stalls have no Click2Eat pickup
     const at = d => esc(new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
     const startTime = !p.startsAt ? '' : esc(new Date(p.startsAt).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase());
     const startDay = !p.startsAt ? '' : esc(new Date(p.startsAt).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', weekday: 'long', day: 'numeric', month: 'short' }));
@@ -96,11 +97,11 @@ const code = new URLSearchParams(location.search).get('pass') || '';
       </div>
       <div id="qr"></div>
       <div class="code">${esc(code)}</div>
-      <p style="margin:6px 0 10px;color:#57534e;font-weight:600">One QR code for everything at ${esc(ev.shortName || 'the event')}:</p>
+      <p style="margin:6px 0 10px;color:#57534e;font-weight:600">${food || sweets ? `One QR code for everything at ${esc(ev.shortName || 'the event')}:` : `Your QR code for ${esc(ev.shortName || 'the event')}:`}</p>
       <ol class="steps">
         <li class="${p.checkedIn ? 'done' : ''}"><b>1</b><div><strong>Registration at the entrance:</strong> show this QR code to check in.${p.checkedIn ? `<small>✓ Checked in ${at(p.checkedIn.at)}</small>` : ''}</div></li>
-        <li><b>2</b><div><strong>Collecting ${foodWord}:</strong> show it at the stall to collect what you pre-ordered on Click2Eat.</div></li>
-        ${sweets ? `<li class="${p.collected ? 'done' : ''}"><b>3</b><div><strong>Return gifts:</strong> show it at the return gift counter to collect <strong>${esc(boxes)}</strong> (one per adult).${p.collected ? '<small>✓ Collected</small>' : ''}</div></li>` : ''}
+        ${food ? `<li><b>2</b><div><strong>Collecting ${foodWord}:</strong> show it at the stall to collect what you pre-ordered on Click2Eat.</div></li>` : ''}
+        ${sweets ? `<li class="${p.collected ? 'done' : ''}"><b>${food ? 3 : 2}</b><div><strong>Return gifts:</strong> show it at the return gift counter to collect <strong>${esc(boxes)}</strong> (one per adult).${p.collected ? '<small>✓ Collected</small>' : ''}</div></li>` : ''}
       </ol>
       ${!sweets || p.checkedIn || p.cancelled ? '' : '<p class="mandatory">⚠️ Entrance check-in is mandatory. If you skip it, your QR code will not work at the return gift counter.</p>'}
       ${state}`;

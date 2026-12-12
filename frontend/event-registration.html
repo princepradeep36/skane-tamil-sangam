@@ -539,8 +539,15 @@
             if (!pass) { pass = document.createElement('div'); pass.id = 'entryPass'; status.insertAdjacentElement('afterend', pass); }
             const url = new URL(registration.pass_url, location.origin).href;
             pass.className = 'entry-pass';
-            pass.innerHTML = `<strong>🎟️ Your QR code</strong><span>One QR code for everything: show it at the entrance to check in, at the stalls to collect your pre-ordered ${{FOOD:'food',SNACKS:'snacks'}[EVENT && EVENT.menuMode] || 'food and snacks'}${EVENT && EVENT.sweetsEnabled ? ', and to collect your return gifts' : ''}.</span><div id="entryPassQr"></div><a class="btn btn-primary" href="${url.replace(/"/g, '&quot;')}">Open my QR code</a>`;
+            pass.innerHTML = `<strong>🎟️ Your QR code</strong><span>${qrUses()}</span><div id="entryPassQr"></div><a class="btn btn-primary" href="${url.replace(/"/g, '&quot;')}">Open my QR code</a>`;
             if (typeof QRCode !== 'undefined') new QRCode(document.getElementById('entryPassQr'), { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+        }
+        // What the QR code is for: check-in, plus Click2Eat pickup (not at events without stalls) and return gifts.
+        function qrUses() {
+            const uses = [];
+            if (!EVENT || EVENT.menuMode !== 'NONE') uses.push(`at the stalls to collect your pre-ordered ${{FOOD:'food',SNACKS:'snacks'}[EVENT && EVENT.menuMode] || 'food and snacks'}`);
+            if (EVENT && EVENT.sweetsEnabled) uses.push('to collect your return gifts');
+            return uses.length ? `One QR code for everything: show it at the entrance to check in, ${uses.join(', and ')}.` : 'Show it at the entrance to check in.';
         }
         function showSavedPayment(registration) {
             showRefBadge(registration);

@@ -323,7 +323,7 @@
             ${open ? `<div class="status info"><span class="ico">🎟️</span><div><b>Registration is open</b><span class="muted">Log in to see your booking, or find it with your phone number.</span></div></div>` : ''}
             <div class="btns">${open ? `<a class="btn gold" href="event-registration.html">Register</a>` : `<a class="btn gold" href="events.html#event">See event</a>`}
             <a class="btn ghost" href="event-registration.html#lookup-panel">Find my booking</a></div>
-            <div class="btns one">${ev.foodOpen ? `<a class="btn plain" href="food/menu.html">🍛 Order ${foodWord(ev)} (Click2Eat)</a>` : `<a class="btn plain" href="food/index.html">🍛 Pay or view my food orders</a>`}</div>
+            ${ev.menuMode === 'NONE' ? '' : `<div class="btns one">${ev.foodOpen ? `<a class="btn plain" href="food/menu.html">🍛 Order ${foodWord(ev)} (Click2Eat)</a>` : `<a class="btn plain" href="food/index.html">🍛 Pay or view my food orders</a>`}</div>`}
             </div>`;
         card.hidden = false;
     }

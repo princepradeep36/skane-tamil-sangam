@@ -20,6 +20,14 @@ module.exports = function createNotifications({ pool, events, normalizePhone, bo
   const relative = url => String(url || "").replace(/^https?:\/\/[^/]+/, "");
   const intlPhone = p => normalizePhone(String(p || "")) || null;
   const shortName = eventId => (events.get(eventId) || {}).short_name || "the event";
+  // What the QR code is for at this registration's event (no food pickup when the event has no Click2Eat).
+  const qrFor = r => {
+    const e = events.get(r.event_id) || {};
+    const uses = ["check-in"];
+    if (e.menu_mode !== "NONE") uses.push("collecting food orders");
+    if (e.sweets_enabled) uses.push("return gifts");
+    return `Your QR code is for ${uses.length > 1 ? uses.slice(0, -1).join(", ") + " and " + uses[uses.length - 1] : uses[0]}.`;
+  };
   const kr = n => `${Number(n || 0).toLocaleString("sv-SE")} kr`;
 
   async function ensureTables() {
@@ -103,7 +111,7 @@ module.exports = function createNotifications({ pool, events, normalizePhone, bo
     REGISTERED: r => ({ icon: "🎟️", title: `You're registered for ${shortName(r.event_id)}`,
       body: `${refText(r)}${people(r)}. ${Number(r.total_amount) > Number(r.paid_amount || 0) ? `Amount to pay: ${kr(Number(r.total_amount) - Number(r.paid_amount || 0))}.` : ""}`.trim(), link: bookingUrl(r) }),
     PAYMENT_RECEIVED: r => ({ icon: "💳", title: "Payment received – thank you!",
-      body: `${refText(r)}Your ${shortName(r.event_id)} registration is complete. Your QR code is for check-in, collecting food orders and return gifts.`, link: sweetsPassUrl(r) }),
+      body: `${refText(r)}Your ${shortName(r.event_id)} registration is complete. ${qrFor(r)}`, link: sweetsPassUrl(r) }),
     PAYMENT_CONFIRMED: r => ({ icon: "✅", title: "Payment confirmed",
       body: `${refText(r)}Your ${shortName(r.event_id)} registration is paid. See you there!`, link: sweetsPassUrl(r) }),
     PAYMENT_PENDING: r => ({ icon: "⏳", title: "Payment still pending",

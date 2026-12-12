@@ -60,6 +60,7 @@ const MESSAGES = {
     const payment = paymentBlock(r);
     const e = ev(r);
     const sweets = !!e.sweets_enabled;
+    const food = e.menu_mode !== "NONE"; // no Click2Eat pickup at events without stalls
     const start = sweetsStartText(e);
     const contacts = String(e.contacts_text || "").trim();
     return `${HEADER(r)}
@@ -77,10 +78,10 @@ Kids 6–12: ${kids612}
 Kids under 6: ${kidsUnder6}
 Total: ${adults + kids612 + kidsUnder6} people
 
-Please use this *one QR code* for everything:
-1️⃣ *Registration:* show it at the entrance to check in.
-2️⃣ *Collecting ${({ FOOD: "food", SNACKS: "snacks" })[e.menu_mode] || "food and snacks"}:* show it at the stall to collect what you pre-ordered on Click2Eat.${sweets ? `
-3️⃣ *Return gifts:* show it at the return gift counter to collect *${adults} return gift${adults === 1 ? "" : "s"}* (one for each adult).
+${!food && !sweets ? `Please show this QR code at the entrance to check in.` : `Please use this *one QR code* for everything:
+1️⃣ *Registration:* show it at the entrance to check in.`}${food ? `
+2️⃣ *Collecting ${({ FOOD: "food", SNACKS: "snacks" })[e.menu_mode] || "food and snacks"}:* show it at the stall to collect what you pre-ordered on Click2Eat.` : ""}${sweets ? `
+${food ? "3️⃣" : "2️⃣"} *Return gifts:* show it at the return gift counter to collect *${adults} return gift${adults === 1 ? "" : "s"}* (one for each adult).
 ⚠️ Entrance check-in is mandatory. If you skip it, your QR code will not work at the return gift counter.${start ? `
 
 🕒 *Return gifts are handed out from ${start.time}* on ${start.day}. Until then the QR code won't work for return gifts.` : ""}` : ""}${payment ? `

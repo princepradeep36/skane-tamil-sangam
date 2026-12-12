@@ -10,6 +10,15 @@ const { refOf } = require("./refs");
 // Name, emoji and "Sunday 15 November 2026 at Tryckeriet, from 10:00 AM" of the registration's event.
 // What Click2Eat sells at the registration's event, for "collect your pre-ordered ...".
 function foodWord(r) { return { FOOD: "food", SNACKS: "snacks" }[events.of(r).menu_mode] || "food and snacks"; }
+// What the family's QR code is for: check-in, plus Click2Eat pickup (not when the event has no
+// Click2Eat) and return gifts (when the event has them).
+function qrUses(r) {
+  const e = events.of(r), uses = [];
+  if (e.menu_mode !== "NONE") uses.push(`at the stalls to collect your pre-ordered ${foodWord(r)}`);
+  if (e.sweets_enabled) uses.push("to collect your return gifts");
+  if (!uses.length) return "Show it at the entrance to check in.";
+  return `It is one QR code for everything: show it at the entrance to check in, ${uses.join(", and ")}.`;
+}
 
 function eventInfo(r) {
   const ev = events.of(r);
@@ -92,7 +101,7 @@ ${seeYou(e)}`, r) }; },
     html: layout("Payment received", `<p>Vanakkam ${esc(r.first_name)},</p>
 <p>We have received your payment confirmation for registration <b>${esc(refOf(r))}</b>. Your registration for <b>Skåne Tamil Sangam ${esc(e.short)}</b> is complete. Thank you!</p>
 <p><b>Participants:</b> ${esc(participants(r))}<br><b>Paid:</b> ${esc(Math.min(Number(r.paid_amount || r.total_amount), Number(r.total_amount)))} kr</p>
-<p>Your QR code is ready. It is one QR code for everything: show it at the entrance to check in, at the stalls to collect your pre-ordered ${esc(foodWord(r))}${events.of(r).sweets_enabled ? ", and to collect your return gifts" : ""}.</p>${button("Show my QR code", sweetsPassUrl(r))}
+<p>Your QR code is ready. ${esc(qrUses(r))}</p>${button("Show my QR code", sweetsPassUrl(r))}
 ${seeYou(e)}`, r) }; },
   PAYMENT_OPEN: r => { const e = eventInfo(r); return {
     subject: `Payment is now open – ${e.short}`,

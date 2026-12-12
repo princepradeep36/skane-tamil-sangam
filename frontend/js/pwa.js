@@ -168,6 +168,11 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom)) !important}
             nav.querySelectorAll('a').forEach(x => x.classList.toggle('on', x === a && !a.hasAttribute('data-game')));
         }));
         document.body.appendChild(nav);
+        // No Food tab while the current event has no Click2Eat (no stalls).
+        fetch('/food-api/settings', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(s => {
+            const food = nav.querySelector('a[href="/food/menu.html"]');
+            if (food && s && s.event && s.event.menuMode === 'NONE' && !food.classList.contains('on')) food.remove();
+        }).catch(() => {});
     }
 
     /* ---------- Games: Back doesn't throw players out ---------- */

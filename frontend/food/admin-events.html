@@ -182,9 +182,9 @@
       <div class="switches">
         <div class="sw"><div><b>Registration open</b><span>New registrations and changes. When closed, families can still find their booking and pay.</span></div><label class="switch"><input type="checkbox" id="registrationOpen"><span class="slider"></span></label></div>
         <div class="sw"><div><b>Click2Eat food ordering open</b><span>Only paid registrations of this event can order food.</span></div><label class="switch"><input type="checkbox" id="foodOpen"><span class="slider"></span></label></div>
-        <div class="sw"><div><b>What Click2Eat sells</b><span>Guests only see what is on sale. Pick "Snacks only" when there are no food stalls.</span></div>
+        <div class="sw"><div><b>What Click2Eat sells</b><span>Guests only see what is on sale. Pick "Snacks only" when there are no food stalls, or "No Click2Eat" when there are no stalls at all.</span></div>
           <select id="menuMode" style="font:inherit;padding:8px 10px;border-radius:9px;border:1px solid #d0d5dd;background:#fff;max-width:48%">
-            <option value="BOTH">Food and snacks</option><option value="FOOD">Food only</option><option value="SNACKS">Snacks only</option>
+            <option value="BOTH">Food and snacks</option><option value="FOOD">Food only</option><option value="SNACKS">Snacks only</option><option value="NONE">No Click2Eat (no stalls)</option>
           </select></div>
       </div>
       <p class="hint" style="margin:8px 0 0">These only matter while this is the current event. Site Controls changes the same switches.</p>
@@ -296,6 +296,8 @@ async function load() {
 
 const FIELDS = ['name', 'shortName', 'emoji', 'date', 'timeText', 'venue', 'summary', 'adultPrice', 'childPrice', 'partnerName', 'contactsText'];
 const SWITCHES = ['askVolunteer', 'askCultural', 'registrationOpen', 'foodOpen', 'sweetsEnabled', 'feedbackOpen'];
+// "No Click2Eat" means no stalls, so food ordering stays closed (the server enforces it too).
+document.getElementById('menuMode').addEventListener('change', e => { if (e.target.value === 'NONE') document.getElementById('foodOpen').checked = false; });
 
 // Feedback form questions (the same list and standard wording as the server, backend/food/events.js).
 const FBQ = [

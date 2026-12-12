@@ -41,7 +41,8 @@ function feedbackQuestions(saved) {
     return [q.key, { show: q.required ? true : v.show !== false, label }];
   }));
 }
-const MENU_MODES = ["BOTH", "FOOD", "SNACKS"];
+// NONE = no Click2Eat at this event (no stalls; e.g. Pongal 2027, where the Sangam serves dinner and snacks).
+const MENU_MODES = ["BOTH", "FOOD", "SNACKS", "NONE"];
 const BOOL_FIELDS = ["ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "feedback_open"];
 const IMAGE_KINDS = ["banner", "partner"];
 
@@ -144,6 +145,7 @@ function createEvents(pool) {
     }
     await seedPongal2027();
     await replaceDraftEvents();
+    await updatePongalDinner();
     // One registration per phone number per event (it used to be one per phone number overall).
     const uniques = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'event_registrations'::regclass AND contype = 'u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (phone)'`);
@@ -153,9 +155,14 @@ function createEvents(pool) {
   }
 
   // One-time setup of Pongal 2027 (Pradeep, 2026-12-07): same time, venue, prices, contacts and Swish
-  // partner (Prime Tone Productions) as Diwali 2026; lunch is included, so Click2Eat sells snacks only;
-  // no return gifts. It becomes the current event with registration and snack pre-orders open.
+  // partner (Prime Tone Productions) as Diwali 2026. Updated 2026-12-12: starts 3:00 PM, dinner included,
+  // the Sangam provides the snacks, so there is no Click2Eat (menu_mode NONE); no return gifts. It becomes the current event with registration and snack pre-orders open.
   // Runs once (remembered in site_settings), so editing or deleting it on the Events page sticks.
+  const PONGAL = {
+    time: "from 3:00 PM",
+    summary: "Join Skåne Tamil Sangam for our Pongal harvest celebration from 3:00 PM. Dinner is included and the Sangam provides snacks. Register your family, select adults and children, and complete the event payment through Swish.",
+    intro: "<p>Vanakkam! Skåne Tamil Sangam warmly invites you and your family to celebrate <strong>Pongal 2027</strong>, our harvest festival, with cultural programmes, games and fun for all ages.</p><p>The celebration starts at <strong>3:00 PM</strong>. <strong>Dinner is included</strong> in the registration fee, and the Sangam provides snacks during the event.</p>",
+  };
   async function seedPongal2027() {
     const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'seeded_pongal_2027'").catch(() => ({ rows: [] }));
     if (done.rows.length) return;
@@ -175,11 +182,10 @@ function createEvents(pool) {
             registration_open, food_open, sweets_enabled, sweets_start_at, menu_mode, feedback_open, feedback_questions,
             banner_fallback, partner_logo_fallback, is_current)
           VALUES('Pongal Celebration 2027', 'Pongal 2027', '🌾', '2027-01-23', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-            TRUE, TRUE, FALSE, NULL, 'SNACKS', FALSE, $13, 'pongal-2027-banner.webp', $14, TRUE) RETURNING id`,
-          [src.time_text, src.venue,
-           "Join Skåne Tamil Sangam for our Pongal harvest celebration. Lunch is included. Register your family, select adults and children, and complete the event payment through Swish.",
+            TRUE, FALSE, FALSE, NULL, 'NONE', FALSE, $13, 'pongal-2027-banner-v2.webp', $14, TRUE) RETURNING id`,
+          [PONGAL.time, src.venue, PONGAL.summary,
            src.adult_price, src.child_price,
-           "<p>Vanakkam! Skåne Tamil Sangam warmly invites you and your family to celebrate <strong>Pongal 2027</strong>, our harvest festival, with cultural programmes, games and fun for all ages.</p><p><strong>Lunch is included</strong> in the registration fee. Snacks can be pre-ordered through Click2Eat.</p>",
+           PONGAL.intro,
            src.consent_html,
            "<p>Thank you for registering for <strong>Pongal 2027</strong>! Your QR code for the entrance appears as soon as your registration is paid. We look forward to celebrating with you.</p>",
            src.contacts_text, src.partner_name || "Prime Tone Productions", src.ask_volunteer, src.ask_cultural,
@@ -206,6 +212,28 @@ function createEvents(pool) {
       AND NOT EXISTS (SELECT 1 FROM event_feedback f WHERE f.event_id = e.id)`);
     await createPongal2027();
     await pool.query("INSERT INTO site_settings(key, value) VALUES('replaced_draft_events_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
+  }
+
+  // Pradeep (2026-12-12): Pongal 2027 now starts at 3:00 PM, dinner (not lunch) is included and the
+  // Sangam provides the snacks, so there are no stalls. Once: new time and texts, new banner, and
+  // Click2Eat switched off (menu_mode NONE). Texts edited by hand keep their wording; only the old
+  // lunch / Click2Eat sentences are swapped.
+  async function updatePongalDinner() {
+    const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'pongal_2027_dinner_2026_12'").catch(() => ({ rows: [] }));
+    if (done.rows.length) return;
+    const rows = (await pool.query("SELECT id, summary, intro_html, thanks_html FROM events WHERE short_name ILIKE 'pongal 2027%' OR name ILIKE '%pongal%2027%'")).rows;
+    for (const ev of rows) {
+      const fix = t => String(t || "")
+        .replace("Join Skåne Tamil Sangam for our Pongal harvest celebration. Lunch is included.", "Join Skåne Tamil Sangam for our Pongal harvest celebration from 3:00 PM. Dinner is included and the Sangam provides snacks.")
+        .replace("<p><strong>Lunch is included</strong> in the registration fee. Snacks can be pre-ordered through Click2Eat.</p>", "<p>The celebration starts at <strong>3:00 PM</strong>. <strong>Dinner is included</strong> in the registration fee, and the Sangam provides snacks during the event.</p>")
+        .replace(/\s*Snacks can be pre-ordered (through|on) Click2Eat\.?/gi, "")
+        .replace(/\b10[:.]00\s*(AM|a\.?m\.?)/gi, "3:00 PM")
+        .replace(/\bLunch\b/g, "Dinner").replace(/\blunch\b/g, "dinner");
+      await pool.query(`UPDATE events SET time_text = $2, summary = $3, intro_html = $4, thanks_html = $5, menu_mode = 'NONE', food_open = FALSE,
+          banner_fallback = 'pongal-2027-banner-v2.webp', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+        [ev.id, PONGAL.time, fix(ev.summary), fix(ev.intro_html), fix(ev.thanks_html)]);
+    }
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_dinner_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
   }
 
   const current = () => cache.get(currentId) || null;
@@ -300,6 +328,7 @@ function createEvents(pool) {
     v.feedback_questions = JSON.stringify(feedbackQuestions(b.feedbackQuestions));
     for (const [from, to] of [["askVolunteer", "ask_volunteer"], ["askCultural", "ask_cultural"], ["registrationOpen", "registration_open"], ["foodOpen", "food_open"], ["sweetsEnabled", "sweets_enabled"], ["feedbackOpen", "feedback_open"]]) v[to] = !!b[from];
     v.menu_mode = MENU_MODES.includes(b.menuMode) ? b.menuMode : "BOTH";
+    if (v.menu_mode === "NONE") v.food_open = false;
     if (b.sweetsStartAt) {
       const t = new Date(b.sweetsStartAt);
       if (isNaN(t)) return { error: "Please check the return gift start time." };
@@ -474,6 +503,7 @@ function createEvents(pool) {
   // Site Controls switches that belong to the current event.
   async function setCurrentSwitch(column, value) {
     if (!currentId || !["registration_open", "food_open"].includes(column)) return;
+    if (column === "food_open" && value && (current() || {}).menu_mode === "NONE") value = false;
     await pool.query(`UPDATE events SET ${column} = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [!!value, currentId]);
     await reload();
   }
@@ -481,6 +511,7 @@ function createEvents(pool) {
   // Menu categories guests can order at the current event.
   function menuCategories(ev = current()) {
     const mode = (ev && ev.menu_mode) || "BOTH";
+    if (mode === "NONE") return [];
     return mode === "BOTH" ? ["FOOD", "SNACKS"] : [mode];
   }
   const api = { feedbackEvent, feedbackOpen, currentFeedbackQuestions, isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
