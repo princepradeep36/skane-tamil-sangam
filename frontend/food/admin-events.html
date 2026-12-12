@@ -65,6 +65,15 @@
   .img-box img { max-height: 110px; max-width: 100%; border-radius: 8px; background: #0b1b3a; }
   .img-box img.logo { width: 80px; height: 80px; object-fit: cover; border-radius: 50%; background: #fff; }
   .img-box .none { color: var(--muted); font-size: .88rem; }
+  .sp-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .sp { display: flex; align-items: center; gap: 12px; border: 1px solid #e4e7ec; border-radius: 12px; padding: 8px 10px; background: #fff; }
+  .sp img { height: 52px; width: auto; max-width: 110px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid #f1e3c2; }
+  .sp .nm { flex: 1; min-width: 0; }
+  .sp .nm b { display: block; }
+  .sp .nm small { color: var(--muted); word-break: break-all; }
+  .sp .btn { padding: 6px 10px; }
+  .sp-add { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; border: 1.5px dashed #cbd5e1; border-radius: 12px; padding: 10px; background: #fafbff; }
+  @media (max-width: 640px) { .sp-add { grid-template-columns: 1fr; } }
   .bar { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 0 4px; margin-top: 10px; background: linear-gradient(to top, #fff 70%, rgba(255,255,255,0)); }
   .msg { font-size: .9rem; color: var(--muted); }
   .msg.ok { color: #166534; font-weight: 600; }
@@ -139,7 +148,7 @@
     </fieldset>
 
     <fieldset>
-      <legend>Banner &amp; partner</legend>
+      <legend>Banner, partner &amp; sponsors</legend>
       <div class="f wide">
         <label class="t">Banner image</label>
         <div class="img-box" id="bannerBox"></div>
@@ -148,6 +157,11 @@
       <div class="grid" style="margin-top:14px">
         <div class="f"><label class="t" for="partnerName">“In collaboration with” (optional)</label><input type="text" id="partnerName" maxlength="150" placeholder="Leave empty to hide"></div>
         <div class="f"><label class="t">Partner logo</label><div class="img-box" id="partnerBox"></div></div>
+      </div>
+      <div class="f wide" style="margin-top:14px">
+        <label class="t">Sponsors</label>
+        <div id="sponsorBox"></div>
+        <span class="hint">Shown as “Our sponsors” under the partner on the registration page, in this order. Square or wide logos both work. JPG, PNG or WebP, up to 5 MB.</span>
       </div>
     </fieldset>
 
@@ -382,6 +396,7 @@ function openEditor(ev) {
   }
   imageBox('banner');
   imageBox('partner');
+  sponsorBox();
   $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function edit(id) { openEditor(events.find(e => e.id === id)); }
@@ -486,6 +501,54 @@ async function uploadImage(kind, input) {
     imageBox(kind);
     say('Image saved.', 'ok');
   } catch (err) { say(err.message, 'err'); }
+}
+
+// Sponsors: list with move up / down and remove, plus a small form to add one with its logo.
+function sponsorBox() {
+  const box = $('sponsorBox');
+  if (!editing) { box.innerHTML = '<div class="img-box"><span class="none">Save the event first, then add sponsors.</span></div>'; return; }
+  const list = editing.sponsors || [];
+  box.innerHTML = `${list.length ? `<div class="sp-list">${list.map((sp, i) => `<div class="sp">
+      <img src="${esc(sp.logoUrl)}" alt="">
+      <div class="nm"><b>${esc(sp.name)}</b>${sp.link ? `<small>${esc(sp.link)}</small>` : ''}</div>
+      <button class="btn" type="button" title="Move up" onclick="moveSponsor(${sp.id}, -1)" ${i === 0 ? 'disabled' : ''}>↑</button>
+      <button class="btn" type="button" title="Move down" onclick="moveSponsor(${sp.id}, 1)" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
+      <button class="btn danger" type="button" onclick="removeSponsor(${sp.id})">Remove</button></div>`).join('')}</div>` : ''}
+    <div class="sp-add">
+      <input type="text" id="spName" maxlength="100" placeholder="Sponsor name">
+      <input type="text" id="spLink" maxlength="300" placeholder="Website (optional)">
+      <label class="btn">Add with logo…<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="addSponsor(this)"></label>
+    </div>`;
+}
+async function sponsorCall(url, opts, done) {
+  try {
+    const r = await authFetch(url, opts);
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || 'Could not save the sponsor.');
+    await load();
+    editing = events.find(e => e.id === editing.id);
+    sponsorBox();
+    say(done, 'ok');
+  } catch (err) { say(err.message, 'err'); }
+}
+function addSponsor(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const name = $('spName').value.trim();
+  if (!name) { say('Type the sponsor’s name first, then choose the logo.', 'err'); return; }
+  if (file.size > 5 * 1024 * 1024) { say('That logo is bigger than 5 MB. Please choose a smaller one.', 'err'); return; }
+  say('Uploading…');
+  const q = new URLSearchParams({ name, link: $('spLink').value.trim() });
+  sponsorCall(`${API}/admin/events/${editing.id}/sponsors?${q}`, { method: 'POST', headers: { 'Content-Type': file.type || 'image/jpeg' }, body: file }, 'Sponsor added.');
+}
+function moveSponsor(id, dir) {
+  sponsorCall(`${API}/admin/events/${editing.id}/sponsors/${id}/move`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir }) }, 'Order saved.');
+}
+function removeSponsor(id) {
+  const sp = (editing.sponsors || []).find(s => s.id === id);
+  if (!confirm(`Remove ${sp ? sp.name : 'this sponsor'}?`)) return;
+  sponsorCall(`${API}/admin/events/${editing.id}/sponsors/${id}`, { method: 'DELETE' }, 'Sponsor removed.');
 }
 
 async function removeImage(kind) {

@@ -7,6 +7,8 @@
 //
 // All events are kept in memory (there are only a handful) so email and WhatsApp templates can
 // read them without a database call. Every change goes through this module, which reloads the cache.
+const fs = require("fs");
+const path = require("path");
 const sanitizeHtml = require("sanitize-html");
 
 const TEXT_FIELDS = {
@@ -66,11 +68,18 @@ const DIWALI_CONSENT = `<p>I consent to Skåne Tamil Sangam photographing me and
 function createEvents(pool) {
   let cache = new Map();
   let currentId = null;
+  let sponsors = new Map(); // event id -> [{ id, name, link, v }] in display order (logos stay in the database)
 
   async function reload() {
     const q = await pool.query(`SELECT e.*, (SELECT json_object_agg(kind, extract(epoch FROM updated_at)::bigint) FROM event_images i WHERE i.event_id = e.id) AS images
       FROM events e ORDER BY e.event_date DESC NULLS LAST, e.id DESC`);
     cache = new Map(q.rows.map(r => [r.id, r]));
+    const s = await pool.query(`SELECT id, event_id, name, link, extract(epoch FROM updated_at)::bigint AS v FROM event_sponsors ORDER BY event_id, sort, id`).catch(() => ({ rows: [] }));
+    sponsors = new Map();
+    for (const r of s.rows) {
+      if (!sponsors.has(r.event_id)) sponsors.set(r.event_id, []);
+      sponsors.get(r.event_id).push({ id: r.id, name: r.name, link: r.link, v: r.v });
+    }
     currentId = (q.rows.find(r => r.is_current) || q.rows[0] || {}).id || null;
   }
 
@@ -120,6 +129,16 @@ function createEvents(pool) {
       image BYTEA NOT NULL,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (event_id, kind))`);
+    // Sponsors shown under "In collaboration with" on the registration page (Pradeep, 2026-12-12).
+    await pool.query(`CREATE TABLE IF NOT EXISTS event_sponsors (
+      id SERIAL PRIMARY KEY,
+      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      name VARCHAR(100) NOT NULL,
+      link VARCHAR(300) NULL,
+      content_type VARCHAR(50) NOT NULL,
+      image BYTEA NOT NULL,
+      sort INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
 
     // First start with events: everything so far was Diwali 2026, so it becomes that event.
     if (!(await pool.query("SELECT 1 FROM events LIMIT 1")).rows.length) {
@@ -146,6 +165,7 @@ function createEvents(pool) {
     await seedPongal2027();
     await replaceDraftEvents();
     await updatePongalDinner();
+    await seedPongalSponsors();
     // One registration per phone number per event (it used to be one per phone number overall).
     const uniques = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'event_registrations'::regclass AND contype = 'u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (phone)'`);
@@ -236,6 +256,24 @@ function createEvents(pool) {
     await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_dinner_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
   }
 
+  // Pradeep (2026-12-12): Pongal 2027 sponsors Maria's Kitchen and Tamilkadai (Indian Super Market).
+  // Once; after that admins add or remove sponsors on the Events page.
+  async function seedPongalSponsors() {
+    const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'pongal_2027_sponsors_2026_12'").catch(() => ({ rows: [] }));
+    if (done.rows.length) return;
+    const ev = (await pool.query("SELECT id FROM events WHERE short_name ILIKE 'pongal 2027%' OR name ILIKE '%pongal%2027%' ORDER BY is_current DESC, id DESC LIMIT 1")).rows[0];
+    if (ev) {
+      const seed = [["Maria's Kitchen", "https://mariasrestaurant.se/", "sponsor-marias-kitchen.webp"], ["Tamilkadai · Indian Super Market", "https://tamilkadai.se/", "sponsor-tamilkadai.webp"]];
+      for (const [i, [name, link, file]] of seed.entries()) {
+        const image = fs.readFileSync(path.join(__dirname, "seed", file));
+        await pool.query("INSERT INTO event_sponsors(event_id, name, link, content_type, image, sort) VALUES($1, $2, $3, 'image/webp', $4, $5)", [ev.id, name, link, image, i + 1]);
+      }
+    }
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_sponsors_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
+  }
+
+  const sponsorList = ev => (sponsors.get(ev.id) || []).map(s => ({ id: s.id, name: s.name, link: s.link || null, logoUrl: `/food-api/event/sponsor/${s.id}/logo?v=${s.v}` }));
+
   const current = () => cache.get(currentId) || null;
   const get = id => cache.get(Number(id)) || null;
   const currentEventId = () => currentId;
@@ -292,6 +330,7 @@ function createEvents(pool) {
       adultPrice: ev.adult_price, childPrice: ev.child_price,
       introHtml: ev.intro_html, consentHtml: ev.consent_html, thanksHtml: ev.thanks_html,
       partnerName: ev.partner_name, partnerLogoUrl: ev.partner_name ? imageUrl(ev, "partner") : null, bannerUrl: imageUrl(ev, "banner"),
+      sponsors: sponsorList(ev),
       askVolunteer: ev.ask_volunteer, askCultural: ev.ask_cultural,
       isOver: isOver(ev),
       registrationOpen: ev.registration_open, foodOpen: ev.food_open, menuMode: ev.menu_mode || "BOTH",
@@ -360,6 +399,14 @@ function createEvents(pool) {
       res.set("Cache-Control", "no-store").json(publicView(ev));
     });
 
+    app.get("/event/sponsor/:sid/logo", async (req, res) => {
+      try {
+        const q = await pool.query("SELECT content_type, image FROM event_sponsors WHERE id = $1", [Number(req.params.sid) || 0]);
+        if (!q.rows.length) return res.status(404).json({ error: "No logo" });
+        res.set("Content-Type", q.rows[0].content_type).set("Cache-Control", "public, max-age=604800").send(q.rows[0].image);
+      } catch (err) { res.status(500).json({ error: err.message }); }
+    });
+
     app.get("/event/:id/image/:kind", async (req, res) => {
       try {
         const q = await pool.query("SELECT content_type, image FROM event_images WHERE event_id = $1 AND kind = $2", [Number(req.params.id) || 0, req.params.kind]);
@@ -402,6 +449,8 @@ function createEvents(pool) {
         const id = q.rows[0].id;
         await client.query(`INSERT INTO event_images(event_id, kind, content_type, image)
           SELECT $1, kind, content_type, image FROM event_images WHERE event_id = $2`, [id, src.id]);
+        await client.query(`INSERT INTO event_sponsors(event_id, name, link, content_type, image, sort)
+          SELECT $1, name, link, content_type, image, sort FROM event_sponsors WHERE event_id = $2`, [id, src.id]);
         await client.query("COMMIT");
         await reload();
         res.status(201).json(adminView(get(id)));
@@ -472,6 +521,52 @@ function createEvents(pool) {
         await pool.query(`INSERT INTO event_images(event_id, kind, content_type, image) VALUES($1, $2, $3, $4)
           ON CONFLICT (event_id, kind) DO UPDATE SET content_type = EXCLUDED.content_type, image = EXCLUDED.image, updated_at = CURRENT_TIMESTAMP`,
           [ev.id, req.params.kind, contentType, image]);
+        await reload();
+        res.json(adminView(get(ev.id)));
+      } catch (err) { res.status(500).json({ error: err.message }); }
+    });
+
+    // Sponsors: the logo is the request body; name and optional website come in the query string.
+    app.post("/admin/events/:id/sponsors", requireEvents, express.raw({ type: "image/*", limit: "5mb" }), async (req, res) => {
+      const ev = get(req.params.id);
+      if (!ev) return res.status(404).json({ error: "Event not found" });
+      const name = String(req.query.name || "").trim().slice(0, 100);
+      let link = String(req.query.link || "").trim().slice(0, 300);
+      if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
+      if (link && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(link)) return res.status(400).json({ error: "Please check the website address." });
+      const image = Buffer.isBuffer(req.body) ? req.body : null;
+      const contentType = image && imageContentType(image);
+      if (!name) return res.status(400).json({ error: "Please type the sponsor's name." });
+      if (!contentType) return res.status(400).json({ error: "Please choose a JPG, PNG or WebP logo (up to 5 MB)." });
+      try {
+        await pool.query(`INSERT INTO event_sponsors(event_id, name, link, content_type, image, sort)
+          VALUES($1, $2, $3, $4, $5, (SELECT COALESCE(MAX(sort), 0) + 1 FROM event_sponsors WHERE event_id = $1))`, [ev.id, name, link || null, contentType, image]);
+        await reload();
+        res.status(201).json(adminView(get(ev.id)));
+      } catch (err) { res.status(500).json({ error: err.message }); }
+    });
+
+    app.delete("/admin/events/:id/sponsors/:sid", requireEvents, async (req, res) => {
+      const ev = get(req.params.id);
+      if (!ev) return res.status(404).json({ error: "Event not found" });
+      try {
+        await pool.query("DELETE FROM event_sponsors WHERE id = $1 AND event_id = $2", [Number(req.params.sid) || 0, ev.id]);
+        await reload();
+        res.json(adminView(get(ev.id)));
+      } catch (err) { res.status(500).json({ error: err.message }); }
+    });
+
+    // Move a sponsor one place up or down (body { dir: -1 | 1 }).
+    app.put("/admin/events/:id/sponsors/:sid/move", requireEvents, express.json(), async (req, res) => {
+      const ev = get(req.params.id);
+      if (!ev) return res.status(404).json({ error: "Event not found" });
+      const list = (sponsors.get(ev.id) || []).map(s => s.id);
+      const i = list.indexOf(Number(req.params.sid));
+      const j = i + (Number(req.body && req.body.dir) < 0 ? -1 : 1);
+      if (i < 0 || j < 0 || j >= list.length) return res.json(adminView(ev));
+      [list[i], list[j]] = [list[j], list[i]];
+      try {
+        for (const [k, sid] of list.entries()) await pool.query("UPDATE event_sponsors SET sort = $1 WHERE id = $2", [k + 1, sid]);
         await reload();
         res.json(adminView(get(ev.id)));
       } catch (err) { res.status(500).json({ error: err.message }); }
