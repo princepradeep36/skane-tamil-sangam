@@ -176,6 +176,7 @@ function createEvents(pool) {
     await seedPongal2027();
     await replaceDraftEvents();
     await updatePongalDinner();
+    await updatePongalStartTime();
     await seedPongalSponsors();
     // One registration per phone number per event (it used to be one per phone number overall).
     const uniques = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'event_registrations'::regclass AND contype = 'u'
@@ -190,9 +191,9 @@ function createEvents(pool) {
   // the Sangam provides the snacks, so there is no Click2Eat (menu_mode NONE); no return gifts. It becomes the current event with registration and snack pre-orders open.
   // Runs once (remembered in site_settings), so editing or deleting it on the Events page sticks.
   const PONGAL = {
-    time: "from 3:00 PM",
-    summary: "Join Skåne Tamil Sangam for our Pongal harvest celebration from 3:00 PM. Dinner is included and the Sangam provides snacks. Register your family, select adults and children, and complete the event payment through Swish.",
-    intro: "<p>Vanakkam! Skåne Tamil Sangam warmly invites you and your family to celebrate <strong>Pongal 2027</strong>, our harvest festival, with cultural programmes, games and fun for all ages.</p><p>The celebration starts at <strong>3:00 PM</strong>. <strong>Dinner is included</strong> in the registration fee, and the Sangam provides snacks during the event.</p>",
+    time: "from 2:30 PM",
+    summary: "Join Skåne Tamil Sangam for our Pongal harvest celebration from 2:30 PM. Dinner is included and the Sangam provides snacks. Register your family, select adults and children, and complete the event payment through Swish.",
+    intro: "<p>Vanakkam! Skåne Tamil Sangam warmly invites you and your family to celebrate <strong>Pongal 2027</strong>, our harvest festival, with cultural programmes, games and fun for all ages.</p><p>The celebration starts at <strong>2:30 PM</strong>. <strong>Dinner is included</strong> in the registration fee, and the Sangam provides snacks during the event.</p>",
   };
   async function seedPongal2027() {
     const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'seeded_pongal_2027'").catch(() => ({ rows: [] }));
@@ -213,7 +214,7 @@ function createEvents(pool) {
             registration_open, food_open, sweets_enabled, sweets_start_at, menu_mode, feedback_open, feedback_questions,
             banner_fallback, partner_logo_fallback, is_current)
           VALUES('Pongal Celebration 2027', 'Pongal 2027', '🌾', '2027-01-23', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-            TRUE, FALSE, FALSE, NULL, 'NONE', FALSE, $13, 'pongal-2027-banner-v2.webp', $14, TRUE) RETURNING id`,
+            TRUE, FALSE, FALSE, NULL, 'NONE', FALSE, $13, 'pongal-2027-banner-v3.webp', $14, TRUE) RETURNING id`,
           [PONGAL.time, src.venue, PONGAL.summary,
            src.adult_price, src.child_price,
            PONGAL.intro,
@@ -265,6 +266,22 @@ function createEvents(pool) {
         [ev.id, PONGAL.time, fix(ev.summary), fix(ev.intro_html), fix(ev.thanks_html)]);
     }
     await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_dinner_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
+  }
+
+  // Pradeep (2026-12-13): Pongal 2027 now starts at 2:30 PM. Once: "3:00 PM" becomes "2:30 PM" in the
+  // time and texts, and the built-in banner becomes v3 (new name so phones don't show the cached v2).
+  async function updatePongalStartTime() {
+    const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'pongal_2027_230pm_2026_12'").catch(() => ({ rows: [] }));
+    if (done.rows.length) return;
+    const rows = (await pool.query("SELECT id, time_text, summary, intro_html, thanks_html FROM events WHERE short_name ILIKE 'pongal 2027%' OR name ILIKE '%pongal%2027%'")).rows;
+    const fix = t => t == null ? t : String(t).replace(/\b3[:.]00\s*(PM|p\.?m\.?)/gi, "2:30 PM");
+    for (const ev of rows) {
+      await pool.query(`UPDATE events SET time_text = $2, summary = $3, intro_html = $4, thanks_html = $5,
+          banner_fallback = CASE WHEN banner_fallback = 'pongal-2027-banner-v2.webp' THEN 'pongal-2027-banner-v3.webp' ELSE banner_fallback END,
+          updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+        [ev.id, fix(ev.time_text), fix(ev.summary), fix(ev.intro_html), fix(ev.thanks_html)]);
+    }
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_230pm_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
   }
 
   // Pradeep (2026-12-12): Pongal 2027 sponsors Maria's Kitchen and Tamilkadai (Indian Super Market).
