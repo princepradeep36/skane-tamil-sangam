@@ -569,7 +569,7 @@
         // What the QR code is for: check-in, plus Click2Eat pickup (not at events without stalls) and return gifts.
         function qrUses() {
             const uses = [];
-            if (!EVENT || EVENT.menuMode !== 'NONE') uses.push(`at the stalls to collect your pre-ordered ${{FOOD:'food',SNACKS:'snacks'}[EVENT && EVENT.menuMode] || 'food and snacks'}`);
+            if (!EVENT || (EVENT.menuMode !== 'NONE' && EVENT.click2eat !== false)) uses.push(`at the stalls to collect your pre-ordered ${{FOOD:'food',SNACKS:'snacks'}[EVENT && EVENT.menuMode] || 'food and snacks'}`);
             if (EVENT && EVENT.sweetsEnabled) uses.push('to collect your return gifts');
             return uses.length ? `One QR code for everything: show it at the entrance to check in, ${uses.join(', and ')}.` : 'Show it at the entrance to check in.';
         }

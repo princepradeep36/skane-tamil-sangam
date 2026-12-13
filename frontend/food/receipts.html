@@ -266,6 +266,7 @@
     }
   </script>
 
+<script>/* Click2Eat switched off for this event (Admin → Events): send guests to the Click2Eat home, which explains it. */fetch('/food-api/settings',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s&&s.click2eat_enabled===false)location.replace('index.html')}).catch(()=>{});</script>
 </body>
 
 </html>

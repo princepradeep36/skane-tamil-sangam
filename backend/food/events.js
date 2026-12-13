@@ -68,6 +68,8 @@ const DIWALI_CONSENT = `<p>I consent to Skåne Tamil Sangam photographing me and
 function createEvents(pool) {
   let cache = new Map();
   let currentId = null;
+  // Admin → Site Controls "New Click2Eat orders" (site-wide, kept in site_settings by server.js).
+  let newOrdersOpen = true;
   let sponsors = new Map(); // event id -> [{ id, name, link, v }] in display order (logos stay in the database)
 
   async function reload() {
@@ -81,7 +83,16 @@ function createEvents(pool) {
       sponsors.get(r.event_id).push({ id: r.id, name: r.name, link: r.link, v: r.v });
     }
     currentId = (q.rows.find(r => r.is_current) || q.rows[0] || {}).id || null;
+    const o = await pool.query(`SELECT value FROM site_settings WHERE key = 'food_new_orders_enabled'`).catch(() => ({ rows: [] }));
+    newOrdersOpen = o.rows.length ? !!o.rows[0].value : true;
   }
+
+  // Click2Eat at an event: the event's own switch (Admin → Events). Off (or no stalls) means
+  // Click2Eat isn't shown or usable by guests at all for that event.
+  const click2eatOn = (ev = current()) => !!(ev && ev.food_open && (ev.menu_mode || "BOTH") !== "NONE");
+  // New orders also need the site-wide Site Controls switch; when only that one is off,
+  // guests can still view and pay the orders they already placed.
+  const newOrdersOn = (ev = current()) => click2eatOn(ev) && newOrdersOpen;
 
   async function ensureTables() {
     await pool.query(`CREATE TABLE IF NOT EXISTS events (
@@ -333,14 +344,14 @@ function createEvents(pool) {
       sponsors: sponsorList(ev),
       askVolunteer: ev.ask_volunteer, askCultural: ev.ask_cultural,
       isOver: isOver(ev),
-      registrationOpen: ev.registration_open, foodOpen: ev.food_open, menuMode: ev.menu_mode || "BOTH",
+      registrationOpen: ev.registration_open, foodOpen: newOrdersOn(ev), click2eat: click2eatOn(ev), menuMode: ev.menu_mode || "BOTH",
       sweetsEnabled: ev.sweets_enabled, sweetsStartAt: ev.sweets_start_at,
       feedbackOpen: !!ev.feedback_open, feedbackIntroHtml: ev.feedback_intro_html || "", feedbackThanksHtml: ev.feedback_thanks_html || "",
       feedbackQuestions: feedbackQuestions(ev.feedback_questions)
     };
   }
   function adminView(ev) {
-    return { ...publicView(ev), partnerImageUrl: imageUrl(ev, "partner"), isCurrent: ev.is_current, contactsText: ev.contacts_text, hasBanner: !!(ev.images && ev.images.banner), hasPartnerLogo: !!(ev.images && ev.images.partner) };
+    return { ...publicView(ev), foodOpen: !!ev.food_open, partnerImageUrl: imageUrl(ev, "partner"), isCurrent: ev.is_current, contactsText: ev.contacts_text, hasBanner: !!(ev.images && ev.images.banner), hasPartnerLogo: !!(ev.images && ev.images.partner) };
   }
 
   // Reads the editor form. Returns { values } or { error }.
@@ -597,8 +608,7 @@ function createEvents(pool) {
 
   // Site Controls switches that belong to the current event.
   async function setCurrentSwitch(column, value) {
-    if (!currentId || !["registration_open", "food_open"].includes(column)) return;
-    if (column === "food_open" && value && (current() || {}).menu_mode === "NONE") value = false;
+    if (!currentId || !["registration_open"].includes(column)) return;
     await pool.query(`UPDATE events SET ${column} = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [!!value, currentId]);
     await reload();
   }
@@ -609,7 +619,7 @@ function createEvents(pool) {
     if (mode === "NONE") return [];
     return mode === "BOTH" ? ["FOOD", "SNACKS"] : [mode];
   }
-  const api = { feedbackEvent, feedbackOpen, currentFeedbackQuestions, isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
+  const api = { click2eatOn, newOrdersOn, feedbackEvent, feedbackOpen, currentFeedbackQuestions, isOver, menuCategories, ensureTables, reload, register, current, get, currentEventId, adminEventId, whenText, shortWhenText, publicView, setCurrentSwitch, cleanHtml };
   createEvents.instance = api;
   return api;
 }

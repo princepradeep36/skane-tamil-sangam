@@ -68,7 +68,7 @@ module.exports = function registerSweets(app, { pool, requirePerm, hasPerm, wa, 
         firstName: r.first_name,
         cancelled: r.registration_status === "CANCELLED",
         startsAt: sweetsStartAt(ev), open: sweetsOpen(ev), sweetsEnabled: !!ev?.sweets_enabled,
-        event: ev ? { name: ev.name, shortName: ev.short_name, emoji: ev.emoji, whenText: events.whenText(ev), foodOpen: !!ev.food_open, menuMode: ev.menu_mode || "BOTH" } : null,
+        event: ev ? { name: ev.name, shortName: ev.short_name, emoji: ev.emoji, whenText: events.whenText(ev), foodOpen: events.newOrdersOn(ev), click2eat: events.click2eatOn(ev), menuMode: ev.menu_mode || "BOTH" } : null,
         pastEvent: notThisEvent(r)
       });
     } catch (err) { res.status(500).json({ error: err.message }); }

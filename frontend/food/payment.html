@@ -170,6 +170,7 @@
             cursor: pointer;
         }
 
+        .add-more[hidden] { display: none; }
         .add-more {
             display: block;
             text-align: center;
@@ -413,7 +414,7 @@
           </div>
           
           ${addItemPicker(order)}
-          <p class="edit-hint">Need a change? Add an item, use − and +, or Remove before you pay.</p>
+          <p class="edit-hint">${orderingOpen ? "Need a change? Add an item, use − and +, or Remove before you pay." : "New orders are closed, but you can still lower quantities or remove items before you pay."}</p>
 
           <div class="total-section">
             <span>Amount Due</span>
@@ -454,7 +455,7 @@
           <div class="qty">
             <button type="button" aria-label="One less" onclick="changeQty(${orderId}, ${i.id}, -1)">−</button>
             <span>${i.quantity}</span>
-            <button type="button" aria-label="One more" onclick="changeQty(${orderId}, ${i.id}, 1)">+</button>
+            ${orderingOpen ? `<button type="button" aria-label="One more" onclick="changeQty(${orderId}, ${i.id}, 1)">+</button>` : ''}
           </div>
           <div class="item-price">${i.price * i.quantity}kr</div>
           <button type="button" class="remove-btn" aria-label="Remove ${esc(i.item_name)}" onclick="changeQty(${orderId}, ${i.id}, 'remove')">Remove</button>
@@ -625,6 +626,7 @@
         }
     </script>
 
+<script>/* Click2Eat switched off for this event (Admin → Events): send guests to the Click2Eat home, which explains it. */fetch('/food-api/settings',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s&&s.click2eat_enabled===false)location.replace('index.html')}).catch(()=>{});</script>
 </body>
 
 </html>

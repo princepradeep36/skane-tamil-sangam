@@ -65,7 +65,7 @@ app.get("/health", (req, res) => res.json({ status: "ok", service: "food-backend
 
 const SETTING_DEFAULTS = {
   event_registration_enabled: true,
-  food_ordering_enabled: true,
+  food_new_orders_enabled: true, // Site Controls: new Click2Eat orders (existing ones can still be paid)
   vendor_menu_edit_enabled: true
 };
 
@@ -76,15 +76,18 @@ async function ensureSiteSettings() {
   }
 }
 
-// Registration and food ordering open/closed belong to the current event (Events page); the
-// vendor menu switch is a site-wide setting.
-const EVENT_SWITCHES = { event_registration_enabled: "registration_open", food_ordering_enabled: "food_open" };
+// Registration open/closed belongs to the current event (Events page). Click2Eat has two switches:
+// the event's own one (Admin → Events: Click2Eat at this event at all) and the site-wide
+// "New Click2Eat orders" one here (off = no new orders, but existing orders can still be paid).
+const EVENT_SWITCHES = { event_registration_enabled: "registration_open" };
 async function getSettings() {
   const result = await pool.query(`SELECT key, value FROM site_settings`);
   const settings = { ...SETTING_DEFAULTS };
   result.rows.forEach(r => { if (r.key in settings) settings[r.key] = r.value; });
   const ev = events.current();
   for (const [key, column] of Object.entries(EVENT_SWITCHES)) settings[key] = ev ? !!ev[column] : false;
+  settings.click2eat_enabled = events.click2eatOn(ev);
+  settings.food_ordering_enabled = settings.click2eat_enabled && settings.food_new_orders_enabled; // new orders allowed
   if (ev) settings.event = { id: ev.id, name: ev.name, shortName: ev.short_name, menuMode: ev.menu_mode || "BOTH", isOver: events.isOver(ev) };
   return settings;
 }
@@ -103,6 +106,12 @@ function requireSetting(key, message) {
 
 const requireEventRegistrationOpen = requireSetting("event_registration_enabled", "Event registration is currently closed.");
 const requireFoodOrderingOpen = requireSetting("food_ordering_enabled", "Food ordering is currently closed.");
+// Guest Click2Eat pages (view, change, pay orders) need Click2Eat switched on for the event.
+const CLICK2EAT_OFF_MESSAGE = "Click2Eat isn't available for this event.";
+function requireClick2Eat(req, res, next) {
+  if (events.click2eatOn()) return next();
+  res.status(423).json({ error: CLICK2EAT_OFF_MESSAGE, code: "CLICK2EAT_OFF" });
+}
 async function requireVendorMenuEditing(req, res, next) {
   if (req.user.role === "admin") return next();
   return requireSetting("vendor_menu_edit_enabled", "Menu changes by vendors are currently turned off. Please contact the admin.")(req, res, next);
@@ -119,6 +128,7 @@ app.put("/admin/settings", requirePerm("settings"), async (req, res) => {
       if (EVENT_SWITCHES[key]) { await events.setCurrentSwitch(EVENT_SWITCHES[key], req.body[key]); continue; }
       await pool.query(`INSERT INTO site_settings(key,value) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [key, req.body[key]]);
     }
+    await events.reload(); // events.js keeps a copy of the new-orders switch for /event/current
     res.json(await getSettings());
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -458,6 +468,7 @@ async function foodOrderEligibility(phone) {
 
 app.get("/food-eligibility/:phone", async (req, res) => {
   if (events.isOver()) return res.json({ eligible: false, code: "EVENT_OVER", error: EVENT_OVER_MESSAGE });
+  if (!events.click2eatOn()) return res.json({ eligible: false, code: "CLICK2EAT_OFF", error: CLICK2EAT_OFF_MESSAGE });
   try { res.json(await foodOrderEligibility(req.params.phone)); }
   catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -541,7 +552,7 @@ app.post("/order", requireFoodOrderingOpen, async (req, res) => {
   for (const o of placed) await notify.forOrder(o.id, "ORDER_PLACED");
 });
 
-app.get("/orders/:phone", async (req, res) => {
+app.get("/orders/:phone", requireClick2Eat, async (req, res) => {
   if (events.isOver()) return res.json([]);
   const data = await pool.query(`
     SELECT o.id, o.order_code, o.total, o.payment_status, o.delivery_status, v.name AS vendor, o.vendor_id,
@@ -602,7 +613,7 @@ async function refreshOrderTotal(orderId, res) {
 }
 
 // Sets one item's quantity; 0 removes it.
-app.put("/order/:id/item/:itemId", async (req, res) => {
+app.put("/order/:id/item/:itemId", requireClick2Eat, async (req, res) => {
   try {
     const order = await findUnpaidOrder(req, res);
     if (!order) return;
@@ -621,7 +632,7 @@ app.put("/order/:id/item/:itemId", async (req, res) => {
 });
 
 // Cancels a whole unpaid order (its items go with it: ON DELETE CASCADE).
-app.delete("/order/:id", async (req, res) => {
+app.delete("/order/:id", requireClick2Eat, async (req, res) => {
   try {
     const order = await findUnpaidOrder(req, res);
     if (!order) return;
@@ -631,7 +642,7 @@ app.delete("/order/:id", async (req, res) => {
 });
 
 // Adds one of another item from the same vendor (or one more, if it's already in the order).
-app.post("/order/:id/items", async (req, res) => {
+app.post("/order/:id/items", requireClick2Eat, async (req, res) => {
   try {
     const order = await findUnpaidOrder(req, res);
     if (!order) return;
@@ -650,7 +661,7 @@ app.post("/order/:id/items", async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.put("/order/:id/pay", async (req, res) => {
+app.put("/order/:id/pay", requireClick2Eat, async (req, res) => {
   try {
     const result = await pool.query(
       "UPDATE orders SET payment_status = 'PAID' WHERE id = $1 RETURNING *",
@@ -1557,7 +1568,7 @@ app.get("/my/booking", async (req, res) => {
       };
     }
     const orderPhone = r ? r.phone : phone;
-    if (orderPhone) {
+    if (orderPhone && events.click2eatOn()) { // no Click2Eat at this event: no food orders in the app
       const orders = await pool.query(`SELECT o.id, o.order_code, o.total, o.payment_status, o.delivery_status, v.name AS vendor,
           (SELECT COALESCE(SUM(oi.quantity),0) FROM order_items oi WHERE oi.order_id = o.id)::int AS items
         FROM orders o JOIN vendors v ON v.id = o.vendor_id JOIN customers c ON c.id = o.customer_id

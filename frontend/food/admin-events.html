@@ -195,13 +195,13 @@
       <legend>Open or closed</legend>
       <div class="switches">
         <div class="sw"><div><b>Registration open</b><span>New registrations and changes. When closed, families can still find their booking and pay.</span></div><label class="switch"><input type="checkbox" id="registrationOpen"><span class="slider"></span></label></div>
-        <div class="sw"><div><b>Click2Eat food ordering open</b><span>Only paid registrations of this event can order food.</span></div><label class="switch"><input type="checkbox" id="foodOpen"><span class="slider"></span></label></div>
+        <div class="sw"><div><b>Click2Eat at this event</b><span>When off, Click2Eat is hidden everywhere for this event (Events page, app, menu) and guests can't order, pay or view orders. To stop only new orders, use Site Controls.</span></div><label class="switch"><input type="checkbox" id="foodOpen"><span class="slider"></span></label></div>
         <div class="sw"><div><b>What Click2Eat sells</b><span>Guests only see what is on sale. Pick "Snacks only" when there are no food stalls, or "No Click2Eat" when there are no stalls at all.</span></div>
           <select id="menuMode" style="font:inherit;padding:8px 10px;border-radius:9px;border:1px solid #d0d5dd;background:#fff;max-width:48%">
             <option value="BOTH">Food and snacks</option><option value="FOOD">Food only</option><option value="SNACKS">Snacks only</option><option value="NONE">No Click2Eat (no stalls)</option>
           </select></div>
       </div>
-      <p class="hint" style="margin:8px 0 0">These only matter while this is the current event. Site Controls changes the same switches.</p>
+      <p class="hint" style="margin:8px 0 0">These only matter while this is the current event. Site Controls changes the same registration switch.</p>
     </fieldset>
 
     <fieldset>
@@ -289,7 +289,7 @@ function renderList() {
       <div class="info">
         <b>${esc(ev.name)}${ev.isCurrent ? '<span class="pill cur">Current</span>' : ''}</b>
         <span>${esc(dateLabel(ev))}${ev.venue ? ' · ' + esc(ev.venue) : ''} · ${ev.registrations} registration${ev.registrations === 1 ? '' : 's'} · ${ev.orders} food order${ev.orders === 1 ? '' : 's'}</span>
-        ${ev.isCurrent ? `<div style="margin-top:6px"><span class="pill ${ev.registrationOpen ? 'open' : 'closed'}" style="margin:0">Registration ${ev.registrationOpen ? 'open' : 'closed'}</span><span class="pill ${ev.foodOpen ? 'open' : 'closed'}">Food ordering ${ev.foodOpen ? 'open' : 'closed'}</span><span class="pill ${ev.feedbackOpen ? 'open' : 'closed'}">Feedback ${ev.feedbackOpen ? 'open' : 'closed'}</span></div>` : ''}
+        ${ev.isCurrent ? `<div style="margin-top:6px"><span class="pill ${ev.registrationOpen ? 'open' : 'closed'}" style="margin:0">Registration ${ev.registrationOpen ? 'open' : 'closed'}</span><span class="pill ${ev.foodOpen && ev.menuMode !== 'NONE' ? 'open' : 'closed'}">Click2Eat ${ev.foodOpen && ev.menuMode !== 'NONE' ? 'on' : 'off'}</span><span class="pill ${ev.feedbackOpen ? 'open' : 'closed'}">Feedback ${ev.feedbackOpen ? 'open' : 'closed'}</span></div>` : ''}
       </div>
       <div class="acts">
         <button class="btn" type="button" onclick="edit(${ev.id})">Edit</button>

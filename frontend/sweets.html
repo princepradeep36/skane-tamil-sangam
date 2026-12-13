@@ -77,7 +77,7 @@ const code = new URLSearchParams(location.search).get('pass') || '';
     const boxes = `${p.boxes} return gift${p.boxes === 1 ? '' : 's'}`;
     // What Click2Eat sells at this event: the same QR code is shown at the stalls to collect pre-orders.
     const foodWord = { FOOD: 'food', SNACKS: 'snacks' }[ev.menuMode] || 'food and snacks';
-    const food = ev.menuMode !== 'NONE'; // events without stalls have no Click2Eat pickup
+    const food = ev.menuMode !== 'NONE' && ev.click2eat !== false; // events without stalls have no Click2Eat pickup
     const at = d => esc(new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
     const startTime = !p.startsAt ? '' : esc(new Date(p.startsAt).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase());
     const startDay = !p.startsAt ? '' : esc(new Date(p.startsAt).toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', weekday: 'long', day: 'numeric', month: 'short' }));

@@ -171,7 +171,7 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom)) !important}
         // No Food tab while the current event has no Click2Eat (no stalls).
         fetch('/food-api/settings', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(s => {
             const food = nav.querySelector('a[href="/food/menu.html"]');
-            if (food && s && s.event && s.event.menuMode === 'NONE' && !food.classList.contains('on')) food.remove();
+            if (food && s && s.event && (s.event.menuMode === 'NONE' || s.click2eat_enabled === false) && !food.classList.contains('on')) food.remove();
         }).catch(() => {});
     }
 
