@@ -1,6 +1,6 @@
 // "Download QR code": saves the family's entrance QR code as one PNG picture (QR code, name,
 // registration number and people), so guests can keep it in their photos and show it offline.
-// Usage: QrDownload.button(qrContainer, info) returns a <button>; info = { event, name, ref, code,
+// Usage: QrDownload.button(qrContainer, info) returns the button (on iPhone, with a hint under it); info = { event, name, ref, code,
 // adults, kids612, kidsUnder6, people, text } (text = what the QR code encodes). The QR code itself is the canvas qrcode.js drew in qrContainer.
 (function () {
     function qrCanvas(container) {
@@ -78,7 +78,7 @@
 
     function fileName(info) {
         const clean = s => String(s || '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
-        return [clean(info.event) || 'Event', 'QR', clean(info.ref)].filter(Boolean).join('-') + '.png';
+        return [clean(info.event) || 'Event', 'QR', clean(info.ref)].filter(Boolean).join('-') + '.jpg';
     }
 
     // A sharp copy of the QR code at full size when its text is known; else the one on the page.
@@ -92,28 +92,57 @@
         return qrCanvas(container);
     }
 
+    // iPhone/iPad: a plain download only lands in the Files app, so open the share sheet with the
+    // picture, where "Save Image" puts it in Photos. Android: the JPEG download goes to Downloads,
+    // which the Gallery / Google Photos show. The picture is a JPEG (white background).
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    function jpegFile(card, name) {
+        // Built synchronously so the share sheet still counts as opened by the tap.
+        const data = card.toDataURL('image/jpeg', 0.92);
+        const bin = atob(data.split(',')[1]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new File([bytes], name, { type: 'image/jpeg' });
+    }
+    function saveByLink(file) {
+        const a = document.createElement('a');
+        a.download = file.name;
+        a.href = URL.createObjectURL(file);
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
     function download(container, info) {
         const qr = sharpQr(container, info);
         if (!qr) { alert('The QR code is not ready yet. Please try again in a moment.'); return; }
         const card = drawCard(qr, info);
-        const name = fileName(info);
-        const save = blob => {
-            const a = document.createElement('a');
-            a.download = name;
-            a.href = blob ? URL.createObjectURL(blob) : card.toDataURL('image/png');
-            document.body.appendChild(a); a.click(); a.remove();
-            if (blob) setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        };
-        if (card.toBlob) card.toBlob(save, 'image/png'); else save(null);
+        // JPEG has no transparency: paint white under the card.
+        const flat = document.createElement('canvas');
+        flat.width = card.width; flat.height = card.height;
+        const ctx = flat.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, flat.width, flat.height); ctx.drawImage(card, 0, 0);
+        const file = jpegFile(flat, fileName(info));
+        if (isIos && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file] }).catch(err => { if (err && err.name !== 'AbortError') saveByLink(file); });
+            return;
+        }
+        saveByLink(file);
     }
 
     function button(container, info, className) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = className || 'qr-download-btn';
-        b.textContent = '⬇️ Download QR code';
+        b.textContent = isIos ? '⬇️ Save QR code to Photos' : '⬇️ Download QR code';
         b.addEventListener('click', () => download(container, info));
-        return b;
+        if (!isIos) return b;
+        // Tell iPhone users which option in the share sheet saves it.
+        const wrap = document.createElement('div');
+        wrap.style.textAlign = 'center';
+        const hint = document.createElement('div');
+        hint.textContent = 'Then tap "Save Image".';
+        hint.style.cssText = 'margin-top:6px;font-size:.85rem;color:#667085';
+        wrap.append(b, hint);
+        return wrap;
     }
 
     window.QrDownload = { button, download };
