@@ -11,6 +11,7 @@
         rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="/js/qr-download.js"></script>
     <style>
       :root{--primary:#075bb8;--primary-dark:#06498f;--primary-light:#dbeafe;--festival:#f59e0b;--festival-dark:#b45309;--muted:#667085;--border:#e5e7eb;--surface-alt:#f5f9ff;--radius-md:12px;--radius-lg:18px}
       *{box-sizing:border-box}.container{max-width:1050px;margin:auto}.registration-card{background:rgba(255,255,255,.97);border-radius:24px;box-shadow:0 18px 50px rgba(5,91,184,.13);border:1px solid rgba(245,158,11,.22)}
@@ -588,7 +589,17 @@
             const url = new URL(registration.pass_url, location.origin).href;
             pass.className = 'entry-pass';
             pass.innerHTML = `<strong>🎟️ Your QR code</strong><span>${qrUses()}</span><div id="entryPassQr"></div><a class="btn btn-primary" href="${url.replace(/"/g, '&quot;')}">Open my QR code</a>`;
-            if (typeof QRCode !== 'undefined') new QRCode(document.getElementById('entryPassQr'), { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(document.getElementById('entryPassQr'), { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+                // Save the QR code as a picture, to show at the entrance even without internet.
+                if (window.QrDownload) {
+                    const kids = Number(registration.kids_6_12_count) || 0, small = Number(registration.kids_below_6_count) || 0, adults = Number(registration.adults_count) || 0;
+                    pass.querySelector('a').insertAdjacentElement('beforebegin', QrDownload.button(document.getElementById('entryPassQr'), {
+                        event: eventShort(), name: `${registration.first_name || ''} ${registration.last_name || ''}`.trim(),
+                        ref: registration.ref_code || ('#' + registration.id), text: url,
+                        adults, kids612: kids, kidsUnder6: small, people: adults + kids + small }, 'btn btn-secondary'));
+                }
+            }
         }
         // What the QR code is for: check-in, plus Click2Eat pickup (not at events without stalls) and return gifts.
         function qrUses() {

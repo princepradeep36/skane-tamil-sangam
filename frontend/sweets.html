@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Your QR Code | Skåne Tamil Sangam</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/js/qr-download.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:linear-gradient(170deg,#003d80,#0056b3 60%,#0b75d1);color:#fff;display:flex;flex-direction:column;align-items:center;padding:20px 16px 28px}
@@ -24,6 +25,7 @@ header span{color:#ffd76a;font-weight:600}
 .state.bad{background:#fee2e2;color:#991b1b}
 .state.warn{background:#fff7ed;color:#9a3412;font-weight:600}
 .used #qr{opacity:.25}
+.qr-download-btn{display:block;margin:12px auto 0;padding:12px 22px;border:0;border-radius:12px;background:#003d80;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .people{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 16px}
 .people div{background:#f1f5f9;border-radius:10px;padding:8px 2px}
 .people b{display:block;font-size:1.4rem;color:#003d80;line-height:1.1}
@@ -105,7 +107,13 @@ const code = new URLSearchParams(location.search).get('pass') || '';
       </ol>
       ${!sweets || p.checkedIn || p.cancelled ? '' : '<p class="mandatory">⚠️ Entrance check-in is mandatory. If you skip it, your QR code will not work at the return gift counter.</p>'}
       ${state}`;
-    if (typeof QRCode !== 'undefined') new QRCode(document.getElementById('qr'), { text: location.href, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(document.getElementById('qr'), { text: location.href, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
+      // Save it as a picture, to show at the entrance even without internet.
+      if (window.QrDownload && !p.cancelled) document.getElementById('qr').insertAdjacentElement('afterend', QrDownload.button(document.getElementById('qr'), {
+        event: ev.shortName, name: p.name, ref: p.ref || ('#' + p.id), code, text: location.href,
+        adults: p.adults, kids612: p.kids612, kidsUnder6: p.kidsUnder6, people: p.people }));
+    }
     else document.getElementById('qr').textContent = 'Show the code below at the counter.';
   } catch (e) {
     box.innerHTML = '<div class="state bad">Could not load your QR code. Please check your internet connection and try again.</div>';
