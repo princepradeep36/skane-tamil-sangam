@@ -964,7 +964,8 @@ function sendRegisteredMessages(saved, paid) {
   const kind = paid ? 'PAYMENT_RECEIVED' : 'REGISTRATION';
   notify.forRegistration(saved.id, 'REGISTERED');
   if (paid) notify.forRegistration(saved.id, 'PAYMENT_RECEIVED');
-  mailer.sendToRegistration(saved, kind);
+  // One "Registration confirmed" email (already paid, with the QR code) rather than "Payment received".
+  mailer.sendToRegistration(saved, paid ? 'REGISTRATION_PAID' : 'REGISTRATION');
   if (wa.confirmationsOn()) wa.sendTemplate(saved, kind);
 }
 app.post("/event/register", requireEventRegistrationOpen, async (req, res) => {

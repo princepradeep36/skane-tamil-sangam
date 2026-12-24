@@ -212,7 +212,7 @@ th{background:#f8fafc}
 checkAuth('messages');
 const API = '/food-api';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const KIND_NAMES = { REGISTRATION: 'Registration confirmed', PAYMENT_RECEIVED: 'Payment received', PAYMENT_OPEN: 'Payment is open', PAYMENT_REMINDER: 'Payment reminder', SWEETS_PASS: 'Welcome + QR code', FEEDBACK: 'Please share your feedback', CUSTOM: 'Own message' };
+const KIND_NAMES = { REGISTRATION: 'Registration confirmed', REGISTRATION_PAID: 'Registration confirmed (paid)', PAYMENT_RECEIVED: 'Payment received', PAYMENT_OPEN: 'Payment is open', PAYMENT_REMINDER: 'Payment reminder', SWEETS_PASS: 'Welcome + QR code', FEEDBACK: 'Please share your feedback', CUSTOM: 'Own message' };
 const $ = id => document.getElementById(id);
 let emailReady = false;
 
