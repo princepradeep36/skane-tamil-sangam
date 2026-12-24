@@ -174,7 +174,7 @@
                     <div style="display:flex;justify-content:space-between;margin-bottom:7px;"><span>Kids (6–12) × <span id="childPriceLabel">0</span> kr</span><strong id="childSubtotal">0 kr</strong></div>
                     <div style="display:flex;justify-content:space-between;margin-bottom:12px;"><span>Kids under 6 (Free)</span><strong>0 kr</strong></div>
                     <div style="border-top:1px solid #e5cb85;padding-top:12px;display:flex;justify-content:space-between;align-items:center;"><strong>Total payable</strong><strong id="totalPayable" style="font-size:1.7rem;color:#124c97;">100 kr</strong></div>
-                    <div id="paymentLinkPendingNotice" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px dashed #e5cb85;color:#856404;font-weight:600;line-height:1.45;">ℹ️ Payment link will be shared later.</div>
+                    <div id="paymentLinkPendingNotice" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px dashed #e5cb85;color:#856404;font-weight:600;line-height:1.45;">ℹ️ Swish payment isn't open yet. Registrations are taken together with payment, so please come back soon.</div>
                 </div>
 
                 <div class="grid grid-2" style="margin-bottom: 1.5rem;" id="interestQuestions">
@@ -228,9 +228,17 @@
                     </button>
                 </div>
 
+                <div id="pay-to-register" class="hidden" style="margin-top:18px;padding:22px;border:1px solid #e9ce72;background:#fff9e8;border-radius:14px;text-align:center;">
+                    <strong style="font-size:1.15rem;color:#124c97;">Pay to complete your registration</strong>
+                    <p style="margin:10px 0;">Amount: <strong id="payToRegisterAmount"></strong></p>
+                    <p>Your registration is saved only when you pay. On your phone, tap <em>Pay with Swish</em>: Swish opens with the amount and your registration number filled in. On a computer, tap <em>Show Swish QR code</em> and scan it with the Swish app on your phone.</p>
+                    <button type="button" id="registerPaySwishBtn" class="btn" style="background:#e61e6d;color:white;margin:.4rem .35rem 1rem;">Pay with Swish</button>
+                    <button type="button" id="registerShowQrBtn" class="btn btn-outline" style="margin:.4rem .35rem 1rem;">Show Swish QR code</button>
+                    <p class="field-hint">Tapping a button registers you and marks your registration as paid, and your entrance QR code appears. We check every payment against our bank account, so please complete the payment in Swish.</p>
+                </div>
                 <div id="status-msg" role="status" aria-live="polite"></div>
                 <div id="payment-panel" class="hidden" style="margin-top:18px;padding:22px;border:1px solid #e9ce72;background:#fff9e8;border-radius:14px;">
-                    <strong style="font-size:1.15rem;color:#124c97;">Registration saved successfully!</strong>
+                    <strong id="savedTitle" style="font-size:1.15rem;color:#124c97;">Registration saved successfully!</strong>
                     <div class="spam-note">📧 We have sent a confirmation email to <b id="savedEmail"></b>. If you don't see it in a few minutes, please check your Spam / Junk folder and mark it as "Not spam" so our future emails (payment and event updates) reach your inbox.</div>
                     <p>Registration amount: <strong id="savedAmount"></strong></p>
                     <p id="savedPaymentStatus">Payment details will appear here after registration.</p>
@@ -488,6 +496,22 @@
             document.getElementById('adultSubtotal').textContent = `${adults * PRICE_ADULT} kr`;
             document.getElementById('childSubtotal').textContent = `${children * PRICE_CHILD} kr`;
             document.getElementById('totalPayable').textContent = `${adults * PRICE_ADULT + children * PRICE_CHILD} kr`;
+            updateNewRegistrationButton();
+        }
+        // A new registration with a fee is saved only when the family pays: the button first opens the
+        // payment step, whose Swish buttons save the registration (already paid) and open Swish.
+        function formTotal() {
+            const adults = Math.max(0, Number(document.getElementById('adultsCount').value) || 0);
+            const children = Math.max(0, Number(document.getElementById('kids6to12Count').value) || 0);
+            return adults * PRICE_ADULT + children * PRICE_CHILD;
+        }
+        function needsPayToRegister() { return !currentRegistrationId && formTotal() > 0; }
+        function updateNewRegistrationButton() {
+            const box = document.getElementById('pay-to-register');
+            if (currentRegistrationId) { box.classList.add('hidden'); return; }
+            document.getElementById('submit-btn').textContent = formTotal() > 0 ? 'Continue to Payment' : 'Confirm My Registration';
+            document.getElementById('payToRegisterAmount').textContent = `${formTotal()} kr`;
+            if (formTotal() <= 0) box.classList.add('hidden');
         }
         ['adultsCount','kids6to12Count','kidsBelow6Count'].forEach(id =>
             document.getElementById(id).addEventListener('input', updateEventPrice));
@@ -580,6 +604,7 @@
             document.getElementById('payment-panel').classList.remove('hidden');
             document.getElementById('savedAmount').textContent = `${registration.total_amount} kr`;
             const actions = document.getElementById('swishPaymentActions');
+            document.getElementById('savedTitle').textContent = registration.payment_status === 'PAID' ? 'Registration complete!' : 'Registration saved successfully!';
             if (Number(registration.total_amount) === 0) {
                 document.getElementById('savedPaymentStatus').textContent = 'No payment is required for this registration.'; actions.classList.add('hidden');
             } else if (registration.payment_status === 'PAID') {
@@ -760,8 +785,8 @@
             document.getElementById('reg-form').reset();
             document.getElementById('modify-alert').classList.add('hidden');
             document.getElementById('goPaymentBtn').classList.add('hidden');
-            document.getElementById('submit-btn').textContent = 'Confirm My Registration';
             document.getElementById('lookup-panel').classList.remove('hidden');
+            document.getElementById('pay-to-register').classList.add('hidden');
             document.getElementById('status-msg').style.display = 'none';
             document.getElementById('payment-panel').classList.add('hidden');
             updateCulturalActivityFields();
@@ -769,8 +794,8 @@
             updateSubmitState();
         }
 
-        document.getElementById('reg-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        // Checks the form, explains what is missing, and returns the registration to send (or null).
+        function readValidForm() {
             const statusMsg = document.getElementById('status-msg');
             const phoneOk = validatePhoneField('phone', true);
             const whatsappOk = validatePhoneField('whatsapp', true);
@@ -789,9 +814,9 @@
                 firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 firstInvalid.focus({ preventScroll: true });
                 updateSubmitState();
-                return;
+                return null;
             }
-            const data = {
+            return {
                 firstName: document.getElementById('firstName').value,
                 lastName: document.getElementById('lastName').value,
                 email: document.getElementById('email').value,
@@ -806,6 +831,36 @@
                 comments: document.getElementById('comments').value.trim(),
                 photoConsent: document.getElementById('photoConsent').checked
             };
+        }
+
+        document.getElementById('reg-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const data = readValidForm();
+            if (!data) return;
+            if (needsPayToRegister()) {
+                // New registration with a fee: nothing is saved yet; show the payment step.
+                document.getElementById('status-msg').style.display = 'none';
+                updateNewRegistrationButton();
+                const box = document.getElementById('pay-to-register');
+                box.classList.remove('hidden');
+                box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            saveRegistration(data);
+        });
+        ['registerPaySwishBtn', 'registerShowQrBtn'].forEach(id => document.getElementById(id).addEventListener('click', () => {
+            const data = readValidForm();
+            if (!data) return;
+            if (!needsPayToRegister()) return saveRegistration(data);
+            saveRegistration({ ...data, payNow: true }, id === 'registerShowQrBtn' ? 'qr' : 'app');
+        }));
+
+        // Saves the form. With payHow ('app' or 'qr') it is a new registration paid by Swish:
+        // the saved booking is already paid, and Swish (or its QR code) opens with its details.
+        async function saveRegistration(data, payHow) {
+            const statusMsg = document.getElementById('status-msg');
+            const payButtons = ['registerPaySwishBtn', 'registerShowQrBtn'].map(id => document.getElementById(id));
+            if (payHow) payButtons.forEach(b => { b.disabled = true; });
 
             statusMsg.className = 'alert alert-info';
             statusMsg.textContent = 'Saving...';
@@ -824,7 +879,14 @@
                     const saved = await response.json();
                     statusMsg.textContent = (currentRegistrationId ? 'Registration updated! ✨' : 'Registration successful! ✨') + (saved.ref_code ? ` Your reference number is ${saved.ref_code}.` : '');
                     currentRegistrationId = saved.id;
+                    document.getElementById('pay-to-register').classList.add('hidden');
                     showSavedPayment(saved);
+                    if (payHow) {
+                        statusMsg.textContent = `You are registered and your registration is marked as paid${saved.ref_code ? ` (registration no# ${saved.ref_code})` : ''}. Please complete the payment in Swish. ✓`;
+                        // A computer can't open the Swish app: show the QR code to scan with the phone instead.
+                        if (payHow === 'qr' || !isPhone()) showEventSwishQR(saved, () => showThankYou(saved));
+                        else { showThankYou(saved); window.location.href = swishPaymentUrl(saved); }
+                    }
                     document.getElementById('submit-btn').textContent = 'Update My Registration';
                     document.getElementById('modify-alert').classList.remove('hidden');
                     document.getElementById('modify-name').textContent = `Booking for ${saved.first_name} ${saved.last_name}${saved.ref_code ? ' · ' + saved.ref_code : ''}.`;
@@ -843,8 +905,10 @@
             } catch (err) {
                 statusMsg.className = 'alert alert-error';
                 statusMsg.textContent = 'Error: ' + err.message;
+            } finally {
+                payButtons.forEach(b => { b.disabled = false; });
             }
-        });
+        }
     
         // Opened from the phone app: the phone number the member uses is already filled in for Find Booking.
         try { const g = JSON.parse(localStorage.getItem('sts_guest') || '{}'); const box = document.getElementById('lookupPhone'); if (g.phone && box && !box.value && !new URLSearchParams(location.search).get('booking')) box.value = g.phone; } catch (e) { }

@@ -955,9 +955,21 @@ app.get("/event/payment-availability", async (req, res) => {
   }
 });
 
+// A family is registered only when they pay (Pradeep, 2026-12-24): the form's Pay with Swish /
+// Show Swish QR code buttons send payNow, and the registration is saved already PAID, just like
+// tapping Pay on an existing booking (admins still check the bank and can set it unpaid). Nothing
+// is saved without payNow unless the fee is 0 kr, and nothing is saved while no Swish number can
+// take the payment.
+function sendRegisteredMessages(saved, paid) {
+  const kind = paid ? 'PAYMENT_RECEIVED' : 'REGISTRATION';
+  notify.forRegistration(saved.id, 'REGISTERED');
+  if (paid) notify.forRegistration(saved.id, 'PAYMENT_RECEIVED');
+  mailer.sendToRegistration(saved, kind);
+  if (wa.confirmationsOn()) wa.sendTemplate(saved, kind);
+}
 app.post("/event/register", requireEventRegistrationOpen, async (req, res) => {
   const { firstName, lastName, email, phone, whatsapp, adultsCount, kids6to12Count,
-    kidsBelow6Count, volunteerInterest, culturalInterest, culturalActivityType, comments, photoConsent } = req.body;
+    kidsBelow6Count, volunteerInterest, culturalInterest, culturalActivityType, comments, photoConsent, payNow } = req.body;
   const normalizedPhone = normalizeInternationalPhone(phone);
   const normalizedWhatsapp = normalizeInternationalPhone(whatsapp);
   const normalizedCulturalActivity = normalizeCulturalActivity(!!culturalInterest, culturalActivityType);
@@ -975,35 +987,42 @@ app.post("/event/register", requireEventRegistrationOpen, async (req, res) => {
     const amount = eventTotal(ev, adultsCount, kids6to12Count);
     const legacyPhone = legacySwedishPhone(normalizedPhone);
     const existing = await client.query(`SELECT id,registration_status FROM event_registrations WHERE (phone=$1 OR ($2::text IS NOT NULL AND phone=$2)) AND event_id=$3 FOR UPDATE`, [normalizedPhone, legacyPhone, ev.id]);
+    const active = existing.rows.length && existing.rows[0].registration_status !== 'CANCELLED';
+    if (!active && amount > 0 && !payNow) {
+      await client.query('ROLLBACK');
+      return res.status(402).json({ code: "PAY_TO_REGISTER", error: "Your registration is saved only when you pay. Please tap Pay with Swish (or Show Swish QR code on a computer)." });
+    }
     const swish = await allocateSwishAccount(client, amount, existing.rows[0]?.id || null);
+    if (!active && amount > 0 && !swish) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ code: "PAYMENT_NOT_OPEN", error: "Swish payment isn't open yet, and registrations are taken only with payment. Please try again later." });
+    }
+    const paid = amount > 0;
+    const payStatus = paid ? 'PAID' : 'PENDING', paidAmount = paid ? amount : 0;
     if (existing.rows.length && existing.rows[0].registration_status === 'CANCELLED') {
       const revived = await client.query(`UPDATE event_registrations SET
         first_name=$1,last_name=$2,email=$3,phone=$4,whatsapp=$5,adults_count=$6,kids_6_12_count=$7,kids_below_6_count=$8,
         volunteer_interest=$9,cultural_interest=$10,cultural_activity_type=$11,comments=$12,photo_consent=$13,total_amount=$14,swish_account_id=$15,
-        payment_status='PENDING',paid_amount=0,registration_status='ACTIVE',cancelled_at=NULL,created_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+        payment_status=$17,paid_amount=$18,registration_status='ACTIVE',cancelled_at=NULL,created_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
         WHERE id=$16 RETURNING id`,
-        [firstName.trim(),lastName.trim(),email.trim(),normalizedPhone,normalizedWhatsapp,adultsCount,kids6to12Count,kidsBelow6Count,!!volunteerInterest,!!culturalInterest,normalizedCulturalActivity,normalizedComments,!!photoConsent,amount,swish?.id || null,existing.rows[0].id]);
+        [firstName.trim(),lastName.trim(),email.trim(),normalizedPhone,normalizedWhatsapp,adultsCount,kids6to12Count,kidsBelow6Count,!!volunteerInterest,!!culturalInterest,normalizedCulturalActivity,normalizedComments,!!photoConsent,amount,swish?.id || null,existing.rows[0].id,payStatus,paidAmount]);
       const saved = await registrationWithSwish(client, revived.rows[0].id);
       await client.query('COMMIT');
       res.status(201).json(saved);
-      notify.forRegistration(saved.id, 'REGISTERED');
-      if (wa.confirmationsOn()) wa.sendTemplate(saved, 'REGISTRATION');
-      return mailer.sendToRegistration(saved, 'REGISTRATION');
+      return sendRegisteredMessages(saved, paid);
     }
     if (existing.rows.length) {
       await client.query('ROLLBACK');
       return res.status(409).json({ code: "BOOKING_EXISTS", error: "You are already booked with this phone number. Please use Find Booking above to view or update your registration." });
     }
     const result = await client.query(`INSERT INTO event_registrations
-      (first_name,last_name,email,phone,whatsapp,adults_count,kids_6_12_count,kids_below_6_count,volunteer_interest,cultural_interest,cultural_activity_type,comments,photo_consent,total_amount,swish_account_id,event_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
-      [firstName.trim(),lastName.trim(),email.trim(),normalizedPhone,normalizedWhatsapp,adultsCount,kids6to12Count,kidsBelow6Count,!!volunteerInterest,!!culturalInterest,normalizedCulturalActivity,normalizedComments,!!photoConsent,amount,swish?.id || null,ev.id]);
+      (first_name,last_name,email,phone,whatsapp,adults_count,kids_6_12_count,kids_below_6_count,volunteer_interest,cultural_interest,cultural_activity_type,comments,photo_consent,total_amount,swish_account_id,event_id,payment_status,paid_amount)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+      [firstName.trim(),lastName.trim(),email.trim(),normalizedPhone,normalizedWhatsapp,adultsCount,kids6to12Count,kidsBelow6Count,!!volunteerInterest,!!culturalInterest,normalizedCulturalActivity,normalizedComments,!!photoConsent,amount,swish?.id || null,ev.id,payStatus,paidAmount]);
     const saved = await registrationWithSwish(client, result.rows[0].id);
     await client.query('COMMIT');
     res.status(201).json(saved);
-    notify.forRegistration(saved.id, 'REGISTERED');
-    mailer.sendToRegistration(saved, 'REGISTRATION');
-    if (wa.confirmationsOn()) wa.sendTemplate(saved, 'REGISTRATION');
+    sendRegisteredMessages(saved, paid);
   } catch (err) {
     await client.query('ROLLBACK');
     if (err.code === '23505') return res.status(409).json({ code: "BOOKING_EXISTS", error: "You are already booked with this phone number. Please use Find Booking above to view or update your registration." });

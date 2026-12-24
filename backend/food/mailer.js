@@ -102,6 +102,7 @@ ${seeYou(e)}`, r) }; },
 <p>We have received your payment confirmation for registration <b>${esc(refOf(r))}</b>. Your registration for <b>Skåne Tamil Sangam ${esc(e.short)}</b> is complete. Thank you!</p>
 <p><b>Participants:</b> ${esc(participants(r))}<br><b>Paid:</b> ${esc(Math.min(Number(r.paid_amount || r.total_amount), Number(r.total_amount)))} kr</p>
 <p>Your QR code is ready. ${esc(qrUses(r))}</p>${button("Show my QR code", sweetsPassUrl(r))}
+<p>You can view or change your booking at any time <a href="${esc(bookingUrl(r))}">here</a>.</p>
 ${seeYou(e)}`, r) }; },
   PAYMENT_OPEN: r => { const e = eventInfo(r); return {
     subject: `Payment is now open – ${e.short}`,
