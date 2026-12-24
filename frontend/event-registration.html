@@ -884,8 +884,10 @@
                     if (payHow) {
                         statusMsg.textContent = `You are registered and your registration is marked as paid${saved.ref_code ? ` (registration no# ${saved.ref_code})` : ''}. Please complete the payment in Swish. ✓`;
                         // A computer can't open the Swish app: show the QR code to scan with the phone instead.
-                        if (payHow === 'qr' || !isPhone()) showEventSwishQR(saved, () => showThankYou(saved));
-                        else { showThankYou(saved); window.location.href = swishPaymentUrl(saved); }
+                        // The saved booking is already marked paid (nothing left due), so Swish gets the full fee.
+                        const toPay = { ...saved, amount_due: saved.total_amount };
+                        if (payHow === 'qr' || !isPhone()) showEventSwishQR(toPay, () => showThankYou(saved));
+                        else { showThankYou(saved); window.location.href = swishPaymentUrl(toPay); }
                     }
                     document.getElementById('submit-btn').textContent = 'Update My Registration';
                     document.getElementById('modify-alert').classList.remove('hidden');
