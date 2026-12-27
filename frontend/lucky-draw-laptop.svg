@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" width="320" height="220">
+  <defs>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3f4a"/><stop offset="1" stop-color="#23262e"/></linearGradient>
+    <linearGradient id="scr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a1d1d"/><stop offset=".55" stop-color="#b4321f"/><stop offset="1" stop-color="#f2a33a"/></linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6d9df"/><stop offset="1" stop-color="#a9aeb8"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd76a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="160" cy="110" rx="150" ry="100" fill="url(#glow)"/>
+  <!-- lid -->
+  <rect x="62" y="34" width="196" height="128" rx="10" fill="url(#lid)"/>
+  <rect x="72" y="44" width="176" height="108" rx="4" fill="url(#scr)"/>
+  <!-- screen: sun and pot -->
+  <circle cx="160" cy="84" r="20" fill="#ffd76a" opacity=".95"/>
+  <g stroke="#ffd76a" stroke-width="3" stroke-linecap="round" opacity=".8">
+    <line x1="160" y1="54" x2="160" y2="60"/><line x1="132" y1="66" x2="137" y2="70"/><line x1="188" y1="66" x2="183" y2="70"/>
+  </g>
+  <path d="M138 112 q22 -14 44 0 l-4 26 q-18 10 -36 0 z" fill="#c2671b"/>
+  <ellipse cx="160" cy="111" rx="22" ry="6" fill="#fff6e0"/>
+  <path d="M141 124 h38" stroke="#fff6e0" stroke-width="2.5"/>
+  <circle cx="248" cy="50" r="2" fill="#1f2937"/>
+  <!-- base -->
+  <path d="M40 162 h240 l14 16 q2 6 -6 6 h-256 q-8 0 -6 -6 z" fill="url(#base)"/>
+  <rect x="140" y="164" width="40" height="5" rx="2.5" fill="#8d929c"/>
+  <!-- gift ribbon -->
+  <g transform="translate(250 150)">
+    <rect x="-22" y="-6" width="44" height="34" rx="4" fill="#d7263d"/>
+    <rect x="-26" y="-14" width="52" height="12" rx="3" fill="#ef4444"/>
+    <rect x="-4" y="-14" width="8" height="42" fill="#ffd76a"/>
+    <path d="M0 -14 q-20 -18 -22 -4 q2 8 22 4 z M0 -14 q20 -18 22 -4 q-2 8 -22 4 z" fill="#ffd76a"/>
+  </g>
+  <!-- sparkles -->
+  <g fill="#f2b230">
+    <path d="M36 50 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 z"/>
+    <path d="M286 30 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3 z"/>
+    <path d="M24 130 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5 z"/>
+  </g>
+</svg>

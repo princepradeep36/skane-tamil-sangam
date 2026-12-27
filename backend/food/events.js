@@ -13,7 +13,7 @@ const sanitizeHtml = require("sanitize-html");
 
 const TEXT_FIELDS = {
   name: 150, short_name: 60, emoji: 20, time_text: 100, venue: 150, summary: 500,
-  contacts_text: 1000, partner_name: 150
+  contacts_text: 1000, partner_name: 150, highlight_text: 600
 };
 const HTML_FIELDS = ["intro_html", "consent_html", "thanks_html", "feedback_intro_html", "feedback_thanks_html"];
 
@@ -46,7 +46,9 @@ function feedbackQuestions(saved) {
 // NONE = no Click2Eat at this event (no stalls; e.g. Pongal 2027, where the Sangam serves dinner and snacks).
 const MENU_MODES = ["BOTH", "FOOD", "SNACKS", "NONE"];
 const BOOL_FIELDS = ["ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "feedback_open"];
-const IMAGE_KINDS = ["banner", "partner"];
+const IMAGE_KINDS = ["banner", "partner", "highlight"];
+// Built-in picture per image kind (a file in frontend/) when nothing is uploaded.
+const IMAGE_FALLBACK = { banner: "banner_fallback", partner: "partner_logo_fallback", highlight: "highlight_image_fallback" };
 
 // Rich text from the editor: only simple formatting, links and images survive.
 function cleanHtml(value) {
@@ -133,6 +135,9 @@ function createEvents(pool) {
     await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_intro_html TEXT NOT NULL DEFAULT ''`);
     await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_thanks_html TEXT NOT NULL DEFAULT ''`);
     await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS feedback_questions JSONB NULL`);
+    // Short notice shown in a gold box at the top of the registration form (e.g. a giveaway).
+    await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS highlight_text VARCHAR(600) NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS highlight_image_fallback VARCHAR(100) NULL`);
     await pool.query(`CREATE TABLE IF NOT EXISTS event_images (
       event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
       kind VARCHAR(20) NOT NULL,
@@ -178,6 +183,7 @@ function createEvents(pool) {
     await updatePongalDinner();
     await updatePongalStartTime();
     await seedPongalSponsors();
+    await seedPongalLuckyDraw();
     // One registration per phone number per event (it used to be one per phone number overall).
     const uniques = await pool.query(`SELECT conname FROM pg_constraint WHERE conrelid = 'event_registrations'::regclass AND contype = 'u'
       AND pg_get_constraintdef(oid) = 'UNIQUE (phone)'`);
@@ -300,6 +306,28 @@ function createEvents(pool) {
     await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_sponsors_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
   }
 
+  // Pradeep (2026-12-27): the Pongal 2027 poster. Once: the registration form notice gets the poster's
+  // "Lucky draw" panel (Tamil + English, one line each) with a laptop picture, and the time becomes the poster's
+  // 14:30 – 20:00 when it is still the plain "from 2:30 PM". Admins edit both on the Events page.
+  const LUCKY_DRAW = [
+    "🎁 அதிர்ஷ்டக் குலுக்கல் · Lucky draw",
+    "புதுப்பிக்கப்பட்ட லேப்டாப் ஒன்று — ஒரு அதிர்ஷ்டக் குடும்பத்திற்கு இலவசம்!",
+    "A refurbished laptop, free, for one lucky family.",
+    "பதிவு செய்யும் ஒவ்வொரு குடும்பமும் குலுக்கலில்",
+    "Every family who registers is entered · one registration per family",
+  ].join("\n");
+  async function seedPongalLuckyDraw() {
+    const done = await pool.query("SELECT 1 FROM site_settings WHERE key = 'pongal_2027_lucky_draw_2026_12'").catch(() => ({ rows: [] }));
+    if (done.rows.length) return;
+    const where = "(short_name ILIKE 'pongal 2027%' OR name ILIKE '%pongal%2027%')";
+    await pool.query(`UPDATE events SET highlight_text = $1, updated_at = CURRENT_TIMESTAMP WHERE ${where} AND highlight_text = ''`, [LUCKY_DRAW]);
+    // A laptop illustration of our own beside the text until a photo of the real laptop is uploaded.
+    await pool.query(`UPDATE events SET highlight_image_fallback = 'lucky-draw-laptop.svg' WHERE ${where} AND highlight_image_fallback IS NULL`);
+    await pool.query(`UPDATE events SET time_text = '2:30 PM – 8:00 PM', updated_at = CURRENT_TIMESTAMP
+      WHERE ${where} AND time_text ~* '^\\s*(from\\s+)?2[:.]30\\s*(PM|p\\.?m\\.?)\\s*(onwards)?\\s*$'`);
+    await pool.query("INSERT INTO site_settings(key, value) VALUES('pongal_2027_lucky_draw_2026_12', TRUE) ON CONFLICT (key) DO NOTHING");
+  }
+
   const sponsorList = ev => (sponsors.get(ev.id) || []).map(s => ({ id: s.id, name: s.name, link: s.link || null, logoUrl: `/food-api/event/sponsor/${s.id}/logo?v=${s.v}` }));
 
   const current = () => cache.get(currentId) || null;
@@ -345,7 +373,7 @@ function createEvents(pool) {
   function imageUrl(ev, kind) {
     const v = ev.images && ev.images[kind];
     if (v) return `/food-api/event/${ev.id}/image/${kind}?v=${v}`;
-    const fallback = kind === "banner" ? ev.banner_fallback : ev.partner_logo_fallback;
+    const fallback = ev[IMAGE_FALLBACK[kind]];
     return fallback ? `/${fallback}` : null;
   }
 
@@ -358,7 +386,8 @@ function createEvents(pool) {
       adultPrice: ev.adult_price, childPrice: ev.child_price,
       introHtml: ev.intro_html, consentHtml: ev.consent_html, thanksHtml: ev.thanks_html,
       partnerName: ev.partner_name, partnerLogoUrl: ev.partner_name ? imageUrl(ev, "partner") : null, bannerUrl: imageUrl(ev, "banner"),
-      sponsors: sponsorList(ev),
+      sponsors: sponsorList(ev), highlightText: ev.highlight_text || "",
+      highlightImageUrl: ev.highlight_text ? imageUrl(ev, "highlight") : null,
       askVolunteer: ev.ask_volunteer, askCultural: ev.ask_cultural,
       isOver: isOver(ev),
       registrationOpen: ev.registration_open, foodOpen: newOrdersOn(ev), click2eat: click2eatOn(ev), menuMode: ev.menu_mode || "BOTH",
@@ -368,14 +397,14 @@ function createEvents(pool) {
     };
   }
   function adminView(ev) {
-    return { ...publicView(ev), foodOpen: !!ev.food_open, partnerImageUrl: imageUrl(ev, "partner"), isCurrent: ev.is_current, contactsText: ev.contacts_text, hasBanner: !!(ev.images && ev.images.banner), hasPartnerLogo: !!(ev.images && ev.images.partner) };
+    return { ...publicView(ev), foodOpen: !!ev.food_open, partnerImageUrl: imageUrl(ev, "partner"), isCurrent: ev.is_current, contactsText: ev.contacts_text, hasBanner: !!(ev.images && ev.images.banner), hasPartnerLogo: !!(ev.images && ev.images.partner), highlightImageAdminUrl: imageUrl(ev, "highlight") };
   }
 
   // Reads the editor form. Returns { values } or { error }.
   function readForm(body) {
     const b = body || {};
     const v = {};
-    const map = { name: "name", shortName: "short_name", emoji: "emoji", timeText: "time_text", venue: "venue", summary: "summary", contactsText: "contacts_text", partnerName: "partner_name" };
+    const map = { name: "name", shortName: "short_name", emoji: "emoji", timeText: "time_text", venue: "venue", summary: "summary", contactsText: "contacts_text", partnerName: "partner_name", highlightText: "highlight_text" };
     for (const [from, to] of Object.entries(map)) v[to] = String(b[from] ?? "").trim().slice(0, TEXT_FIELDS[to]);
     if (!v.name) return { error: "Please give the event a name, e.g. Pongal Vizha 2027." };
     if (!v.short_name) v.short_name = v.name.slice(0, 60);
@@ -457,7 +486,7 @@ function createEvents(pool) {
     });
 
     const COLS = ["name", "short_name", "emoji", "event_date", "time_text", "venue", "summary", "adult_price", "child_price", "intro_html", "consent_html", "thanks_html",
-      "contacts_text", "partner_name", "ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "sweets_start_at", "menu_mode",
+      "contacts_text", "partner_name", "highlight_text", "ask_volunteer", "ask_cultural", "registration_open", "food_open", "sweets_enabled", "sweets_start_at", "menu_mode",
       "feedback_open", "feedback_intro_html", "feedback_thanks_html", "feedback_questions"];
 
     // Duplicate: a full copy of an event (texts, prices, switches, banner and partner logo) to edit
@@ -471,7 +500,7 @@ function createEvents(pool) {
         const values = { ...src, name: `Copy of ${src.name}`.slice(0, 150), short_name: `Copy of ${src.short_name}`.slice(0, 60),
           event_date: null, sweets_start_at: null, registration_open: false, food_open: false, feedback_open: false,
           feedback_questions: src.feedback_questions ? JSON.stringify(src.feedback_questions) : null };
-        const cols = [...COLS, "banner_fallback", "partner_logo_fallback"];
+        const cols = [...COLS, "banner_fallback", "partner_logo_fallback", "highlight_image_fallback"];
         const q = await client.query(`INSERT INTO events(${cols.join(",")}) VALUES(${cols.map((_, i) => `$${i + 1}`).join(",")}) RETURNING id`,
           cols.map(c => values[c] ?? null));
         const id = q.rows[0].id;
@@ -605,7 +634,7 @@ function createEvents(pool) {
       if (!ev || !IMAGE_KINDS.includes(req.params.kind)) return res.status(404).json({ error: "Event not found" });
       try {
         await pool.query("DELETE FROM event_images WHERE event_id = $1 AND kind = $2", [ev.id, req.params.kind]);
-        await pool.query(`UPDATE events SET ${req.params.kind === "banner" ? "banner_fallback" : "partner_logo_fallback"} = NULL WHERE id = $1`, [ev.id]);
+        await pool.query(`UPDATE events SET ${IMAGE_FALLBACK[req.params.kind]} = NULL WHERE id = $1`, [ev.id]);
         await reload();
         res.json(adminView(get(ev.id)));
       } catch (err) { res.status(500).json({ error: err.message }); }

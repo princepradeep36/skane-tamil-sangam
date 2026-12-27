@@ -167,6 +167,14 @@
 
     <fieldset>
       <legend>Registration page</legend>
+      <div class="f wide" style="margin-bottom:14px">
+        <label class="t" for="highlightText">Notice at the top of the registration form (optional)</label>
+        <textarea id="highlightText" maxlength="600" rows="4" placeholder="e.g. 🎁 Lucky draw&#10;A refurbished laptop, free, for one lucky family."></textarea>
+        <span class="hint">Shown in a gold box above the name fields. The first line is the heading; each new line shows on its own line. Leave empty to hide.</span>
+        <label class="t" style="margin-top:10px">Picture in the notice (optional)</label>
+        <div class="img-box" id="highlightBox"></div>
+        <span class="hint">E.g. a photo of the prize. Shown beside the text (above it on phones).</span>
+      </div>
       <div class="grid">
         <div class="f"><label class="t" for="adultPrice">Adult price (kr)</label><input type="number" id="adultPrice" min="0" step="1"></div>
         <div class="f"><label class="t" for="childPrice">Kids 6–12 price (kr)</label><input type="number" id="childPrice" min="0" step="1"><span class="hint">Kids under 6 are free.</span></div>
@@ -308,7 +316,7 @@ async function load() {
   renderList();
 }
 
-const FIELDS = ['name', 'shortName', 'emoji', 'date', 'timeText', 'venue', 'summary', 'adultPrice', 'childPrice', 'partnerName', 'contactsText'];
+const FIELDS = ['name', 'shortName', 'emoji', 'date', 'timeText', 'venue', 'summary', 'adultPrice', 'childPrice', 'partnerName', 'contactsText', 'highlightText'];
 const SWITCHES = ['askVolunteer', 'askCultural', 'registrationOpen', 'foodOpen', 'sweetsEnabled', 'feedbackOpen'];
 // "No Click2Eat" means no stalls, so food ordering stays closed (the server enforces it too).
 document.getElementById('menuMode').addEventListener('change', e => { if (e.target.value === 'NONE') document.getElementById('foodOpen').checked = false; });
@@ -369,11 +377,11 @@ function fillForm(ev, { keepDates } = {}) {
 }
 
 function imageBox(kind) {
-  const box = $(kind === 'banner' ? 'bannerBox' : 'partnerBox');
+  const box = $({ banner: 'bannerBox', partner: 'partnerBox', highlight: 'highlightBox' }[kind]);
   if (!editing) { box.innerHTML = '<span class="none">Save the event first, then add the image.</span>'; return; }
-  const url = kind === 'banner' ? editing.bannerUrl : editing.partnerImageUrl;
+  const url = { banner: editing.bannerUrl, partner: editing.partnerImageUrl, highlight: editing.highlightImageAdminUrl }[kind];
   const has = !!url;
-  box.innerHTML = `${has && url ? `<img src="${esc(url)}" alt="" class="${kind === 'partner' ? 'logo' : ''}">` : `<span class="none">No ${kind === 'banner' ? 'banner' : 'logo'} yet.</span>`}
+  box.innerHTML = `${has && url ? `<img src="${esc(url)}" alt="" class="${kind === 'partner' ? 'logo' : ''}">` : `<span class="none">No ${{ banner: 'banner', partner: 'logo', highlight: 'picture' }[kind]} yet.</span>`}
     <label class="btn">${has ? 'Change' : 'Upload'}…<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="uploadImage('${kind}', this)"></label>
     ${has ? `<button class="btn danger" type="button" onclick="removeImage('${kind}')">Remove</button>` : ''}`;
 }
@@ -396,6 +404,7 @@ function openEditor(ev) {
   }
   imageBox('banner');
   imageBox('partner');
+  imageBox('highlight');
   sponsorBox();
   $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -552,7 +561,7 @@ function removeSponsor(id) {
 }
 
 async function removeImage(kind) {
-  if (!confirm(`Remove the ${kind === 'banner' ? 'banner' : 'partner logo'}?`)) return;
+  if (!confirm(`Remove the ${{ banner: 'banner', partner: 'partner logo', highlight: 'notice picture' }[kind]}?`)) return;
   const r = await authFetch(`${API}/admin/events/${editing.id}/image/${kind}`, { method: 'DELETE' });
   if (!r.ok) { say('Could not remove the image.', 'err'); return; }
   await load();

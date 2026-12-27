@@ -28,6 +28,7 @@
       .event-intro{margin:-1rem 0 2.4rem;line-height:1.6;color:#1f2937;font-size:1.02rem}.event-intro h2,.event-intro h3{color:var(--primary);margin:1.1rem 0 .5rem;line-height:1.25}.event-intro p{margin:.5rem 0}.event-intro ul,.event-intro ol{padding-left:1.4rem}.event-intro a{color:var(--primary);font-weight:700}.event-intro img{max-width:100%;height:auto;border-radius:12px}.ql-align-center{text-align:center}.ql-align-right{text-align:right}
       .event-title-only{text-align:center;margin:-1rem 0 2rem}.event-title-only .emo{font-size:2.4rem}.event-title-only h1{margin:.3rem 0;font-size:2.1rem;color:var(--primary)}.event-title-only p{margin:0;color:var(--muted);font-weight:600}
       .preview-note{position:sticky;top:0;z-index:50;background:#4f46e5;color:#fff;text-align:center;padding:10px 14px;font-weight:700}
+      .hl-head{display:block;font-size:1.15rem;color:#9a3412;margin-bottom:6px}.hl-body{font-weight:600;font-size:.98rem;color:#7a4b00}.form-highlight.with-img{display:flex;align-items:center;gap:18px;text-align:left}.hl-img{width:180px;max-width:38%;height:auto;flex-shrink:0;border-radius:10px}.hl-text{flex:1;min-width:0}@media(max-width:600px){.form-highlight.with-img{flex-direction:column;text-align:center;gap:8px}.hl-img{width:200px;max-width:70%}}.form-highlight{margin:0 0 1.8rem;padding:16px 18px;border-radius:14px;background:linear-gradient(135deg,#fff4cc,#fffaf0);border:1.5px solid #f2c14e;color:#7a4b00;font-weight:700;font-size:1.05rem;line-height:1.45;text-align:center;white-space:pre-line;box-shadow:0 4px 14px rgba(242,193,78,.25)}
       #consentText p{margin:0 0 .8rem}#consentText p:last-child{margin:0}.thanks-extra{text-align:left}
       @media(max-width:700px){.partner-strip{gap:10px;margin:-1rem 0 2rem;padding:14px}.partner-row{flex-direction:column;gap:8px}.partner-logo{width:84px;height:84px}.sponsor-logos{gap:10px}.sponsor{height:84px}.sponsor img{max-width:160px}}
       @media(max-width:700px){.event-banner-wrap{margin:-.2rem -.2rem 2rem;width:calc(100% + .4rem);border-radius:14px}.event-banner{width:100%;height:auto;object-fit:contain}}
@@ -117,6 +118,8 @@
             </div>
 
             <form id="reg-form" novalidate style="border-top: 1px solid var(--border); padding-top: 3rem;">
+                <!-- Notice from Admin → Events (e.g. a giveaway); hidden when empty. -->
+                <div class="form-highlight hidden" id="form-highlight"><img id="form-highlight-img" class="hl-img hidden" alt="" decoding="async"><div id="form-highlight-text" class="hl-text"></div></div>
                 <div class="grid grid-2">
                     <div class="form-group">
                         <label class="form-label">First Name <span class="required-star">*</span></label>
@@ -328,6 +331,16 @@
                 intro.classList.remove('hidden');
             }
             if (ev.consentHtml) document.getElementById('consentText').innerHTML = ev.consentHtml;
+            if (ev.highlightText) {
+                const hl = document.getElementById('form-highlight-text');
+                if (ev.highlightImageUrl) { const im = document.getElementById('form-highlight-img'); im.src = ev.highlightImageUrl; im.classList.remove('hidden'); document.getElementById('form-highlight').classList.add('with-img'); }
+                // First line is the heading; the rest are lines of text (new lines kept).
+                const [head, ...rest] = ev.highlightText.split('\n');
+                hl.innerHTML = '';
+                const b = document.createElement('strong'); b.className = 'hl-head'; b.textContent = head; hl.appendChild(b);
+                if (rest.length) { const t = document.createElement('div'); t.className = 'hl-body'; t.textContent = rest.join('\n'); hl.appendChild(t); }
+                document.getElementById('form-highlight').classList.remove('hidden');
+            }
             document.getElementById('feeTitle').textContent = `${ev.emoji || ''} ${eventShort()} Registration Fee`.trim();
             document.getElementById('adultPriceLabel').textContent = PRICE_ADULT;
             document.getElementById('childPriceLabel').textContent = PRICE_CHILD;
